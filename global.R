@@ -79,18 +79,18 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
-              , "AllenLarocque/harvestConstraints_BC@cf16e2a5e3563d8509ce8ab85f1de817e7bd158e"    # THLB and harvest-constraint zones and rules
+              , "AllenLarocque/harvestConstraints_BC@acadf9ccc93bef1ff679d106e1ec5ebd469f851e"    # THLB and harvest-constraint zones and rules
               , "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26"         # growth
               , "AllenLarocque/standInventory_LandR@759ed591de82cbeea1e8f9dd49b044517c0e7f21"     # stand inventory, each year before the harvest
-              , "AllenLarocque/simpleHarvestPlanning@15722e544a21427c9a7bfc4eafbb33cdf9fe3491"    # plan: Hanzlik cut, written as planned rows
+              , "AllenLarocque/simpleHarvestPlanning@6fdb49944cdc31a0d50615cfe169f630b519450f"    # plan: Hanzlik cut, written as planned rows
               , "AllenLarocque/disturbanceApply_LandR@49141c682d32d673a8f9ba4b44020a280e08b328"   # apply: removes the planned biomass
               , "AllenLarocque/regenerate_LandR@70ed8c480399ff69a7992ee31e9ffb6fa5516755"),       # replant: regenPrescriptions
   times = list(start = 2025, end = .endYear),
   ## the project's own library; module reqdPkgs are added by setupProject
   packages = c("AllenLarocque/disturbanceTable@a38702bde0351b4797d037264fa85957de2a4647" # the disturbance table the chain shares
-               , "AllenLarocque/integrationSchemas@ad32a551db5adeb0ad5c640e83896e87d1329785 (>= 0.1.0)" # inventory, THLB, constraints schemas
+               , "AllenLarocque/integrationSchemas@36550efbcc55660da17089c56a44509da4b50535 (>= 0.2.0)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@development (>= 3.2.1.9053)"
-               , "PredictiveEcology/timberSupply@development (>= 0.0.0.9004)" # bcManagementUnit(), for the study area
+               , "PredictiveEcology/timberSupply@development (>= 0.0.0.9005)" # bcManagementUnit(); as harvestConstraints_BC needs
                , "PredictiveEcology/LandR@development (>= 1.2.0.9064)"        # the SCANFI grid below
                , "terra", "sf", "data.table"),
   options = list(reproducible.shapefileRead = "terra::vect"),
@@ -161,6 +161,8 @@ if (isTRUE(doRun)) {
   ## a run depend on what was cached. The same settings and seed give the same simulation years.
   sim <- SpaDES.core::simInit2(out)
   sim <- SpaDES.core::spades(sim, events = list(.stopBefore = list(simpleHarvestPlanning = "harvest")))
+  ## the THLB must come from the official THLB of every unit (R/checks.R)
+  checkThlbReport(sim$thlbReport)
   set.seed(out$.seed)
   sim <- SpaDES.core::spades(sim)
   completeRunManifest(out$paths$outputPath)
