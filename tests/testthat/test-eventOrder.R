@@ -1,7 +1,8 @@
 ## Event order of the harvest chain in the real project: runs global.R with .endYear = 2026 (events in
 ## 2025 and 2026) on the default study area and checks, from completed(sim), that in each of those
 ## years the planner's harvest, the apply event, the replant event and Biomass_core's growth all ran,
-## in that order, and that replant's priority is below Dispersal's (5).
+## in that order, that replant's priority is below Dispersal's (5), and that the run manifest records
+## a completed 2025-2026 run.
 ## Long: the first run installs the project library and downloads the data.
 ##
 ## global.R runs in its own Rscript session, as `Rscript global.R` would (the first run in a new
@@ -20,7 +21,8 @@ test_that("2025 and 2026: harvest < apply < replant < mortalityAndGrowth; no Lan
     'outputRoot <- ', deparse(file.path(tmp, "outputs")), '; .endYear <- 2026; doRun <- TRUE; source("global.R"); ',
     'saveRDS(list(completed = as.data.frame(SpaDES.core::completed(sim)), ',
     'modules = unlist(SpaDES.core::modules(sim)), species = as.character(sim$species$speciesCode), ',
-    'planted = unique(names(unlist(sim$regenPrescriptions$speciesMix)))), ', deparse(res), ')')
+    'planted = unique(names(unlist(sim$regenPrescriptions$speciesMix))), ',
+    'outputPath = SpaDES.core::outputPath(sim)), ', deparse(res), ')')
 
   oldwd <- setwd(root)
   on.exit(setwd(oldwd), add = TRUE)
@@ -37,6 +39,10 @@ test_that("2025 and 2026: harvest < apply < replant < mortalityAndGrowth; no Lan
     return(invisible())
   }
   out <- readRDS(res)
+
+  ## the run manifest records a completed 2025-2026 run (R/checks.R)
+  source(file.path(root, "R", "checks.R"), local = TRUE)
+  expect_identical(completedRunYears(out$outputPath), 2025:2026)
 
   expect_false("LandRCBM_partialDisturbance" %in% out$modules)
   expect_true(all(c("simpleHarvestPlanning", "disturbanceApply_LandR", "regenerate_LandR",
