@@ -102,7 +102,11 @@ out <- SpaDES.project::setupProject(
     localEcozones = list(bcLevel = .bcLevel),
     Biomass_yieldTables = list(maxAge = .thlbAge),
     harvestConstraints_BC = list(thlbAge = .thlbAge, thlbMethod = .thlbMethod,
-                                 includeDeferrals = .includeDeferrals),
+                                 includeDeferrals = .includeDeferrals,
+                                 ## not cached: its init writes harvestConstraintZones.tif,
+                                 ## harvestConstraintRules.csv and thlbReport.csv to the run's output
+                                 ## folder, and an init taken from the cache would write none of them
+                                 .useCache = FALSE),
     simpleHarvestPlanning = list(hanzlik = TRUE, harvestType = .harvestType, rotationAge = .rotationAge,
                                  harvestPriority = 2.5,        # before apply (3) and replant (3.5), before growth (5, 6)
                                  writeDisturbanceTable = TRUE, # the cut becomes planned rows of disturbanceTable

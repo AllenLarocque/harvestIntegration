@@ -198,6 +198,70 @@ yearly `cohortData` snapshots taken after each year's growth:
 The replant event took 1.4 s over the 11 years (0.1–0.2 s in a planting year), against about 6 s a
 year for the harvest planner and 1 s for the apply step.
 
+## Results: shared inventory and constraints (TSA 40, 2025–2035)
+
+Three runs with seed 1, natural regeneration, clearcut, rotation age 100:
+
+- **A**: constraints from `harvestConstraints_BC`, THLB by the old rule (`.thlbMethod = "threshold"`),
+  stand age and species from `cohortData` (`.standInventory = FALSE`);
+- **B**: the defaults (THLB matched to the official area, planner reads `standInventory`);
+- **C**: B plus the old-growth priority deferrals as no-harvest zones (`.includeDeferrals = TRUE`).
+
+Run A is a regression check: it must plan the same harvest as the earlier project (PredictiveEcology's
+`thlbBC` and `harvestConstraintsBC`). The results above were made before `.seed` existed, so the
+comparison is with a re-run of the earlier project (commit f55dbe7) with seed 1. Run A planned the
+same rows as that re-run in every year; its THLB and its rotation-age map are identical to it.
+
+| | A | B | C |
+|---|---|---|---|
+| Planned cells 2025 / 2030 / 2035 | 1797 / 1699 / 1515 | 1762 / 1656 / 1487 | 1751 / 1561 / 1439 |
+| Harvested area 2025–2035 | 104 878 ha | 101 946 ha | 100 068 ha |
+| THLB area | 1 052 652 ha | 1 033 603 ha | 1 033 603 ha |
+| Planned = applied cells, every year | yes | yes | yes |
+| Mass balance, largest yearly `relDiff` | 0 | 0 | 0 |
+| Planned cells in no-harvest zones (`checkNoHarvestZones()`) | 0 | 0 | 0 |
+| Wall time, peak memory | 11 min, 18.2 GB | 10 min, 12.6 GB | 11 min, 13.2 GB |
+
+- `thlbReport.csv`, TSA 40, run B: official THLB in the study area 1 083 782 ha, rasterised
+  1 033 378 ha, binary 1 033 384 ha (within one 5.76 ha cell of the rasterised area), cutoff
+  fraction 0.512. With `"threshold"` (run A) the binary area is 1 052 444 ha.
+- Leading species: of the 142 640 THLB pixels aged 50 or more at the end of run B, one has a
+  different leading species under the planner's own rule (largest single cohort) than under the
+  inventory's (largest summed biomass). In another 771 the planner's rule is a tie that it breaks at
+  random, and the inventory's species is one of the tied ones.
+- Deferrals (run C): the deferral zone covers 57 917 ha, of which 26 870 ha (46%) is in the THLB, which
+  is 2.6% of the THLB; 25 442 ha of it is in no other zone. The harvest fell by 1.8% against run B.
+- Wall times include the harvest-constraint layers being read from the BC Data Catalogue in every
+  run (`harvestConstraints_BC`'s init is not cached, see `global.R`). A temporary outage of that
+  service stops a run in its init ("There was an issue sending this WFS request"); run it again.
+
+Netdown (run B, `netdownReport()` with the official TSA 40 geodatabase, whole unit):
+
+| | official area | official THLB | a 0.5 threshold keeps | run THLB |
+|---|---|---|---|---|
+| All polygons | 2 791 544 ha | 1 086 287 ha | 1 221 449 ha | 1 033 603 ha |
+| `thlb_fact` 0 | 1 544 386 ha | 0 | 0 | 36 040 ha |
+| (0, 0.5) | 25 710 ha | 7 360 ha | 0 | 5 604 ha |
+| [0.5, 1) | 978 408 ha | 835 886 ha | 978 408 ha | 771 581 ha |
+| 1 | 243 041 ha | 243 041 ha | 243 041 ha | 203 478 ha |
+
+A grid cell takes the class of the polygon at its centre, so cells marked from neighbouring polygons'
+fractions appear in class 0.
+
+| Zone (rule) | area | forested | in the THLB | already outside the THLB |
+|---|---|---|---|---|
+| protected (noHarvest) | 190 604 ha | 119 606 ha | 0 | 190 604 ha |
+| oldGrowthMgmtArea (noHarvest) | 17 ha | 17 ha | 0 | 17 ha |
+| wildlifeHabitatNoHarvest (noHarvest) | 233 608 ha | 150 336 ha | 524 ha | 233 084 ha |
+| ungulateWinterRange_noHarvest (noHarvest) | 264 119 ha | 182 696 ha | 346 ha | 263 773 ha |
+| visualQuality_P (noHarvest) | 11 151 ha | 9 107 ha | 1 077 ha | 10 074 ha |
+| visualQuality_R (maxShareBelowAge) | 8 986 ha | 7 188 ha | 1 192 ha | 7 793 ha |
+| visualQuality_PR (maxShareBelowAge) | 70 836 ha | 59 904 ha | 18 098 ha | 52 739 ha |
+| visualQuality_M (maxShareBelowAge) | 148 101 ha | 120 931 ha | 30 914 ha | 117 187 ha |
+
+The official THLB already excludes almost all of the no-harvest zones; relaxing them would free
+little THLB. Forested area is the zone's pixels with a `standInventory` row (end of the run).
+
 ## Modules
 
 Modules are git submodules in `modules/`, each pinned to a commit (`useGit = "sub"` in
