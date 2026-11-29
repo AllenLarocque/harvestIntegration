@@ -82,10 +82,13 @@ only in those need different `.rep` values or a different `outputRoot`.
 
 `harvestConstraints_BC` also writes, in the run's output folder, `harvestConstraintZones.tif` (one
 band per zone, 1 inside the zone, named by zone), `harvestConstraintRules.csv` (one rule per zone:
-`noHarvest`, `minAge`, or `maxShareBelowAge` with `maxShare` and `belowAge`) and `thlbReport.csv` (per
-management unit: the official THLB area in the study area, the rasterised and binary THLB areas and
-the cutoff fraction). The planner turns each zone's rules into a rotation age (`noHarvest`: no harvest;
-`minAge`; `maxShareBelowAge`: `belowAge / maxShare`; the largest where rules overlap).
+`noHarvest`, `rotation` with `rotationAge` (conditional-harvest ungulate winter range), or
+`maxShareBelowAge` with `maxShare` and `belowAge`) and `thlbReport.csv` (per management unit: the
+official THLB area in the study area, the rasterised and binary THLB areas in true hectares, the
+cutoff fraction, the target and marked cell counts and the tie overshoot). The planner turns each
+zone's rules into a rotation age (`noHarvest`: no harvest; `rotation`: `rotationAge`;
+`maxShareBelowAge`: `belowAge / maxShare`; the largest where rules overlap); a `minAge` rule (none
+from BC at present) is a per-pixel minimum harvest age instead.
 
 Each run records itself in `runManifest.dcf` in its output folder (a text file, read with
 `read.dcf()`): its settings (seed included), start and end years, start and completion times, and
@@ -150,7 +153,16 @@ how much of each a 0.5 threshold keeps; and for each zone its area, its forested
 given in `forestedPixels`, e.g. `sim$standInventory$pixelIndex`) and the part already outside the
 THLB (relaxing the zone there would free nothing); and the run's THLB cells in no official polygon.
 Polygons with NA `thlb_fact`, `area_ha` or `thlb_area_ha` are dropped, with a message and a note on the
-total row. It stops if the zones are not on the THLB's grid. It changes nothing in a run.
+total row. It stops if the zones are not on the THLB's grid. The run's areas are sums of true cell
+areas, `cellArea_ha(r)` (`terra::cellSize()` in ha): the SCANFI grid is Lambert Conformal Conic,
+not equal-area, so the nominal 5.76 ha of a 240 m cell would understate them by about 4.6% on
+TSA 40. It changes nothing in a run.
+
+`checkThlbReport(sim$thlbReport)` stops if a unit's official THLB was not read (NA
+`rasterisedArea_ha`), naming the unit and the error. `global.R` calls it after the module inits,
+before the first harvest. `harvestConstraints_BC` itself stops in that case
+(`thlbReadFailure = "stop"`, its default); the check guards against a fallback THLB being used, or
+cached, without notice.
 
 `relDiff` is `|deltaB - removedB_total| / removedB_total` (or `|deltaB|` in a year with nothing
 removed): the change in pixel biomass over the harvested pixels against the biomass the applied rows
@@ -182,7 +194,10 @@ the times below exclude the downloads and data preparation of a first run.
 | Planned = applied cells, every year | yes | yes |
 | Planted cohorts survive their first growth year (harvests 2025–2033) | (nothing planted) | yes |
 
-Harvested area is applied cells times 5.76 ha (240 m cells). The harvest planner's choice is
+Harvested area is applied cells times the nominal 5.76 ha of a 240 m cell. The grid (SCANFI's
+Lambert Conformal Conic) is not equal-area: on TSA 40 a cell covers about 6.04 ha on the ground,
+so these two runs' true harvested areas are about 4.9% larger. The tables below use true cell
+areas (`terra::cellSize()`). The harvest planner's choice is
 random and these runs were made before `global.R` set a seed (`.seed`), so the two runs cut
 slightly different pixels from 2025 on.
 
@@ -217,38 +232,48 @@ Run A is a regression check: it must plan the same harvest as the earlier projec
 `thlbBC` and `harvestConstraintsBC`). The results above were made before `.seed` existed, so the
 comparison is with a re-run of the earlier project (commit f55dbe7) with seed 1. Run A planned the
 same rows as that re-run in every year; its THLB and its rotation-age map are identical to it.
+Runs B and C were repeated on the current module pins (cell ownership between management units,
+true cell areas, a stop on an unread official THLB); run A was not (its "threshold" THLB and its
+constraints are unchanged), and its areas below are recomputed from its saved outputs.
+
+All areas are true cell areas (`terra::cellSize()`; a 240 m cell is about 6.04 ha on TSA 40).
 
 | | A | B | C |
 |---|---|---|---|
-| Planned cells 2025 / 2030 / 2035 | 1797 / 1699 / 1515 | 1762 / 1656 / 1487 | 1751 / 1561 / 1439 |
-| Harvested area 2025–2035 | 104 878 ha | 101 946 ha | 100 068 ha |
-| THLB area | 1 052 652 ha | 1 033 603 ha | 1 033 603 ha |
+| Planned cells 2025 / 2030 / 2035 | 1797 / 1699 / 1515 | 1795 / 1613 / 1452 | 1716 / 1569 / 1538 |
+| Harvested area 2025–2035 | 109 956 ha | 108 315 ha | 106 077 ha |
+| THLB area (raster) | 1 103 797 ha | 1 083 802 ha | 1 083 802 ha |
+| THLB area against the official 1 083 782 ha | +1.8% | +0.002% | +0.002% |
 | Planned = applied cells, every year | yes | yes | yes |
 | Mass balance, largest yearly `relDiff` | 0 | 0 | 0 |
 | Planned cells in no-harvest zones (`checkNoHarvestZones()`) | 0 | 0 | 0 |
-| Wall time, peak memory | 11 min, 18.2 GB | 10 min, 12.6 GB | 11 min, 13.2 GB |
+| Wall time, peak memory | 11 min, 18.2 GB | 10.5 min, 14.3 GB | 11.6 min, 12.1 GB |
 
 - `thlbReport.csv`, TSA 40, run B: official THLB in the study area 1 083 782 ha, rasterised
-  1 033 378 ha, binary 1 033 384 ha, cutoff fraction 0.512. The binary area is 6.08 ha (1.06 cells)
-  above the rasterised area: rounding N = round(sum of fractions) adds 0.06 cell, and one cell
-  more comes from ties: 71 cells have exactly the cutoff fraction, 70 of them are needed to reach
-  N and all 71 are marked (`scripts/thlbTies.R`). `thlbReport.csv` does not report that tie
-  overshoot yet. With `"threshold"` (run A) the binary area is 1 052 444 ha.
+  1 083 701 ha, binary 1 083 585 ha, cutoff fraction 0.512; `targetCells` 179 406,
+  `markedCells` 179 407, `tieOvershootCells` 1 (one cell more than N from ties at the cutoff).
+  The THLB raster (1 083 802 ha) adds the cells outside the official coverage that the
+  yield-curve rule marks. The neighbouring TSAs 41, 08 and 16 own no cell with a positive
+  fraction in the study area, so they mark nothing. Run A's `thlbReport.csv` was written before
+  the report used true cell areas (binary 1 052 444 ha there, in nominal 5.76 ha cells).
 - Leading species, measured once, on the state at the end of run B (2035), not in each year: of
-  the 142 640 THLB pixels aged 50 or more, one pixel has a single largest cohort whose species is
-  not the species with the largest summed biomass (the inventory's rule). In another 771 pixels
-  (0.5%) the largest cohort is a tie between species, which the planner breaks at random; the
+  the 142 400 THLB pixels aged 50 or more, one pixel has a single largest cohort whose species is
+  not the species with the largest summed biomass (the inventory's rule). In another 785 pixels
+  (0.6%) the largest cohort is a tie between species, which the planner breaks at random; the
   inventory's species is always one of the tied species, so the two rules may or may not agree
   there depending on the draw.
-- Deferrals (run C): the deferral zone covers 57 917 ha, of which 26 870 ha (46%) is in the THLB, which
-  is 2.6% of the THLB; 25 442 ha of it is in no other zone. The harvest fell by 1.8% against run B.
+- Deferrals (run C): the deferral zone covers 60 747 ha, of which 28 192 ha (46%) is in the THLB, which
+  is 2.6% of the THLB; 26 693 ha of it is in no other zone. The harvest fell by 2.1% against run B.
+- Run B's THLB has 2 cells fewer than before the cell-ownership change (cells that TSAs 41 and 08
+  marked inside TSA 40's coverage); that shifts the planner's random draws, so B's planned cells
+  differ from the earlier run in every year.
 - The wall times of A, B and C include reading the harvest-constraint layers from the BC Data
   Catalogue and rasterising the official THLB: `harvestConstraints_BC`'s init was not in the cache
   for those settings. A run that takes it from the cache skips that and still writes the zones,
   rules and THLB report files (the module writes them in a separate event): run B repeated with
   the init from the cache took 2.6 min (9.9 GB) and gave the same files and planned rows. A temporary outage of
-  the catalogue stops a run in that init ("There was an issue sending this WFS request"); run it
-  again.
+  the catalogue stops a run in that init ("There was an issue sending this WFS request", or the
+  official THLB of a unit not read); run it again.
 
 The tables in this section are printed by `scripts/check-2b.R`, which also writes
 `outputs/check-2b-full/netdown.csv`. The runs are repeated with `scripts/runMeasured.sh` (wall time,
@@ -257,8 +282,8 @@ the runs above were made with these scripts' working copies:
 
 ```sh
 scripts/runMeasured.sh logs/run-2b-A.log '.standInventory <- FALSE; .thlbMethod <- "threshold"; outputRoot <- "outputs/check-2b"; source("global.R"); source("scripts/saveRunObjects.R")'
-scripts/runMeasured.sh logs/run-2b-B.log 'outputRoot <- "outputs/check-2b-full"; source("global.R"); source("scripts/saveRunObjects.R")'
-scripts/runMeasured.sh logs/run-2b-C.log '.includeDeferrals <- TRUE; outputRoot <- "outputs/check-2b-deferrals"; source("global.R"); source("scripts/saveRunObjects.R")'
+scripts/runMeasured.sh logs/run-final-B.log '.overwrite <- TRUE; outputRoot <- "outputs/check-2b-full"; source("global.R"); source("scripts/saveRunObjects.R")'
+scripts/runMeasured.sh logs/run-final-C.log '.overwrite <- TRUE; .includeDeferrals <- TRUE; outputRoot <- "outputs/check-2b-deferrals"; source("global.R"); source("scripts/saveRunObjects.R")'
 Rscript --no-init-file scripts/check-2b.R inputs/THLB/tsa40_thlb.gdb   # needs data.table, terra, sf
 ```
 
@@ -269,29 +294,31 @@ Netdown (run B, `netdownReport()` with the official TSA 40 geodatabase, whole un
 
 | | official area | official THLB | a 0.5 threshold keeps | run THLB |
 |---|---|---|---|---|
-| All polygons | 2 791 544 ha | 1 086 287 ha | 1 221 449 ha | 1 033 603 ha |
-| `thlb_fact` 0 | 1 544 386 ha | 0 | 0 | 36 040 ha |
-| (0, 0.5) | 25 710 ha | 7 360 ha | 0 | 5 604 ha |
-| [0.5, 1) | 978 408 ha | 835 886 ha | 978 408 ha | 771 581 ha |
-| 1 | 243 041 ha | 243 041 ha | 243 041 ha | 203 478 ha |
-| no official polygon at the cell centre | | | | 16 900 ha |
+| All polygons | 2 791 544 ha | 1 086 287 ha | 1 221 449 ha | 1 083 802 ha |
+| `thlb_fact` 0 | 1 544 386 ha | 0 | 0 | 37 802 ha |
+| (0, 0.5) | 25 710 ha | 7 360 ha | 0 | 5 875 ha |
+| [0.5, 1) | 978 408 ha | 835 886 ha | 978 408 ha | 808 925 ha |
+| 1 | 243 041 ha | 243 041 ha | 243 041 ha | 213 481 ha |
+| no official polygon at the cell centre | | | | 17 719 ha |
 
-A grid cell takes the class of the polygon at its centre. The 36 040 ha of run THLB in class 0 are
+The official columns are polygon areas from the geodatabase; the run's columns are sums of true
+cell areas (the grid of all polygons covers 2 792 121 ha, against 2 791 544 ha of polygons). A grid
+cell takes the class of the polygon at its centre. The 37 802 ha of run THLB in class 0 are
 likely cells marked from the fractions of neighbouring polygons within the 240 m cell (not measured
-cell by cell); the 16 900 ha in no polygon are THLB cells whose centre is in no official polygon
+cell by cell); the 17 719 ha in no polygon are THLB cells whose centre is in no official polygon
 (the same effect at polygon edges, or the yield-curve rule outside the official coverage). No
 polygon of the TSA 40 geodatabase has NA `thlb_fact`, `area_ha` or `thlb_area_ha`.
 
 | Zone (rule) | area | forested | in the THLB | already outside the THLB |
 |---|---|---|---|---|
-| protected (noHarvest) | 190 604 ha | 119 606 ha | 0 | 190 604 ha |
-| oldGrowthMgmtArea (noHarvest) | 17 ha | 17 ha | 0 | 17 ha |
-| wildlifeHabitatNoHarvest (noHarvest) | 233 608 ha | 150 336 ha | 524 ha | 233 084 ha |
-| ungulateWinterRange_noHarvest (noHarvest) | 264 119 ha | 182 696 ha | 346 ha | 263 773 ha |
-| visualQuality_P (noHarvest) | 11 151 ha | 9 107 ha | 1 077 ha | 10 074 ha |
-| visualQuality_R (maxShareBelowAge) | 8 986 ha | 7 188 ha | 1 192 ha | 7 793 ha |
-| visualQuality_PR (maxShareBelowAge) | 70 836 ha | 59 904 ha | 18 098 ha | 52 739 ha |
-| visualQuality_M (maxShareBelowAge) | 148 101 ha | 120 931 ha | 30 914 ha | 117 187 ha |
+| protected (noHarvest) | 199 803 ha | 125 331 ha | 0 | 199 803 ha |
+| oldGrowthMgmtArea (noHarvest) | 18 ha | 18 ha | 0 | 18 ha |
+| wildlifeHabitatNoHarvest (noHarvest) | 245 005 ha | 157 675 ha | 550 ha | 244 455 ha |
+| ungulateWinterRange_noHarvest (noHarvest) | 276 934 ha | 191 559 ha | 362 ha | 276 571 ha |
+| visualQuality_P (noHarvest) | 11 659 ha | 9 522 ha | 1 127 ha | 10 532 ha |
+| visualQuality_R (maxShareBelowAge) | 9 407 ha | 7 586 ha | 1 249 ha | 8 159 ha |
+| visualQuality_PR (maxShareBelowAge) | 74 313 ha | 62 993 ha | 18 982 ha | 55 331 ha |
+| visualQuality_M (maxShareBelowAge) | 155 240 ha | 126 293 ha | 32 398 ha | 122 842 ha |
 
 The official THLB already excludes almost all of the no-harvest zones; relaxing them would free
 little THLB. Forested area is the zone's pixels with a `standInventory` row (end of the run).
@@ -361,8 +388,9 @@ Rscript --no-init-file -e 'testthat::test_file("tests/testthat/test-eventOrder.R
 
 `tests/testthat/test-checks.R` tests `R/checks.R` on a fixture: the yearly files of a 4 x 4
 simulation of `disturbanceApply_LandR` for 2025 and 2026 (`tests/testthat/fixtures/`, written by
-`fixtures/make-disturbanceTable.R`), and `checkNoHarvestZones()` and `netdownReport()` on 4 x 4
-constraint, THLB and official-THLB fixtures (`fixtures/make-constraints.R`). It is quick and needs
+`fixtures/make-disturbanceTable.R`), `checkNoHarvestZones()` and `netdownReport()` on 4 x 4
+constraint, THLB and official-THLB fixtures (`fixtures/make-constraints.R`), `netdownReport()`
+and `cellArea_ha()` on a small Lambert Conformal Conic grid, and `checkThlbReport()`. It is quick and needs
 testthat, data.table and terra:
 
 ```sh
