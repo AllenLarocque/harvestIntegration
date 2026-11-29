@@ -1,7 +1,8 @@
 ## Checks of a run's yearly harvest-chain files, which disturbanceApply_LandR writes in
 ## <outputPath>/disturbanceTable/: planned_<year>.csv, applied_<year>.csv and (with
 ## checkMassBalance = TRUE) massBalance_<year>.csv; and the run manifest global.R writes in
-## <outputPath>/runManifest.dcf. data.table and base R only.
+## <outputPath>/runManifest.dcf. data.table and base R; terra for the harvest-constraint check and
+## the netdown report (end of the file).
 ##   source("R/checks.R"); readMassBalance("outputs/TSA40/clearcut_R100/natural/rep1")
 
 ## ---- Run manifest ----
@@ -154,4 +155,123 @@ checkPlannedVsApplied <- function(outputPath) {
   count <- function(files) vapply(as.character(years), function(y)
     if (y %in% names(files)) nCells(files[[y]]) else NA_integer_, integer(1), USE.NAMES = FALSE)
   data.table::data.table(year = years, plannedCells = count(planned), appliedCells = count(applied))
+}
+
+## ---- Harvest constraints ----
+
+## Planned cells in no-harvest zones per year: a data.table with year, plannedCells (distinct
+## pixelIndex values in planned_<year>.csv) and cellsInNoHarvestZones (those inside a zone that has
+## a `noHarvest` rule). Reads the files harvestConstraints_BC writes in <outputPath>:
+## harvestConstraintRules.csv and harvestConstraintZones.tif (one band per zone, named by zoneLayer;
+## absent when there are no zones), on the grid whose cell numbers are the planned pixelIndex
+## values. Stops if any planned cell is in a no-harvest zone, naming the years and zones; so a
+## returned table has zeros only. Reads only completed runs, as checkPlannedVsApplied().
+checkNoHarvestZones <- function(outputPath) {
+  runYears <- completedRunYears(outputPath)
+  planned <- disturbanceTableFiles(outputPath, "planned")
+  checkRunYears(names(planned), runYears, "planned", outputPath)
+  rulesFile <- file.path(outputPath, "harvestConstraintRules.csv")
+  if (!file.exists(rulesFile))
+    stop("No harvestConstraintRules.csv in ", outputPath, " (written by harvestConstraints_BC with ",
+         ".writeOutputs = TRUE)", call. = FALSE)
+  rules <- data.table::fread(rulesFile, colClasses = c(zoneLayer = "character", type = "character"))
+  noHarvestLayers <- unique(rules$zoneLayer[rules$type %in% "noHarvest"])
+  noHarvest <- NULL  # cell numbers of each no-harvest zone, by zone
+  if (length(noHarvestLayers)) {
+    zonesFile <- file.path(outputPath, "harvestConstraintZones.tif")
+    if (!file.exists(zonesFile))
+      stop(rulesFile, " has noHarvest rules but there is no harvestConstraintZones.tif", call. = FALSE)
+    zones <- terra::rast(zonesFile)
+    absent <- setdiff(noHarvestLayers, names(zones))
+    if (length(absent))
+      stop("noHarvest zone layer(s) ", paste(absent, collapse = ", "), " of ", rulesFile,
+           " not in ", zonesFile, call. = FALSE)
+    noHarvest <- lapply(stats::setNames(noHarvestLayers, noHarvestLayers), function(z)
+      which(terra::values(zones[[z]], mat = FALSE) %in% 1))
+  }
+  res <- data.table::rbindlist(lapply(names(planned), function(y) {
+    px <- unique(data.table::fread(planned[[y]], select = "pixelIndex")$pixelIndex)
+    hits <- vapply(noHarvest, function(cells) sum(px %in% cells), integer(1))
+    data.table::data.table(year = as.integer(y), plannedCells = length(px),
+                           cellsInNoHarvestZones = sum(px %in% unlist(noHarvest)),
+                           zonesHit = paste(names(hits)[hits > 0], collapse = ", "))
+  }))
+  bad <- res[cellsInNoHarvestZones > 0]
+  if (nrow(bad))
+    stop("Planned cells in no-harvest zones (", outputPath, "): ",
+         paste0(bad$year, ": ", bad$cellsInNoHarvestZones, " planned cell(s) in ", bad$zonesHit,
+                collapse = "; "), call. = FALSE)
+  res[, c("year", "plannedCells", "cellsInNoHarvestZones")]
+}
+
+## ---- Netdown report ----
+
+## Measures how the run's THLB relates to the official THLB and to the harvest-constraint zones. It
+## changes nothing in a run.
+##   thlb: the run's THLB (1/NA SpatRaster, sim$thlb); harvestConstraints: list(zones, rules)
+##   (sim$harvestConstraints); officialGdb: the official THLB geodatabase of the unit (or any vector
+##   file terra::vect() reads) with polygon columns thlb_fact, area_ha and thlb_area_ha;
+##   forestedPixels: cell numbers of the forested pixels (e.g. sim$standInventory$pixelIndex), or
+##   NULL; threshold: the THLB fraction a "threshold" THLB keeps.
+## Returns one data.table, one row per item, with these columns (NA where they do not apply):
+##   section "total", item "THLB": officialArea_ha and officialThlbArea_ha, sums of the polygons'
+##     area_ha and thlb_area_ha over the whole file; thresholdKeeps_ha, the area_ha of polygons with
+##     thlb_fact >= threshold (the area a threshold THLB keeps, whole polygons); gridArea_ha, the
+##     area of grid cells whose centre is in a polygon; runThlbArea_ha, the run's THLB area;
+##   section "thlbFactClass", item "0", "(0, 0.5)", "[0.5, 1)", "1" (the class limits are 0,
+##     threshold and 1): the same columns over the polygons of that class, and the grid cells
+##     whose centre is in them (a cell takes the class of the polygon rasterized last there);
+##   section "zone", item the zone layer, rule its rule type(s): gridArea_ha (zone area),
+##     runThlbArea_ha (in the THLB), forestedArea_ha (forested cells of the zone) and outsideThlb_ha
+##     (zone cells not in the THLB: already netted out, so relaxing the zone there frees nothing).
+## Areas are cell counts times the cell area of `thlb` (projected CRS in metres).
+netdownReport <- function(thlb, harvestConstraints, officialGdb, forestedPixels = NULL,
+                          threshold = 0.5) {
+  if (!file.exists(officialGdb))
+    stop("Official THLB file not found: ", officialGdb, call. = FALSE)
+  official <- terra::vect(officialGdb)
+  missingCols <- setdiff(c("thlb_fact", "area_ha", "thlb_area_ha"), names(official))
+  if (length(missingCols))
+    stop(officialGdb, " has no column ", paste(missingCols, collapse = ", "), call. = FALSE)
+  official <- terra::project(official, terra::crs(thlb))
+  cellHa <- prod(terra::res(thlb)) / 1e4
+  inThlb <- terra::values(thlb, mat = FALSE) %in% 1
+
+  classes <- c("0", sprintf("(0, %s)", threshold), sprintf("[%s, 1)", threshold), "1")
+  classOf <- function(f) ifelse(is.na(f), NA_character_,
+                         ifelse(f <= 0, classes[1], ifelse(f < threshold, classes[2],
+                         ifelse(f < 1, classes[3], classes[4]))))
+  polyClass <- classOf(official$thlb_fact)
+  ## cell classes from a rasterized class code (1-4)
+  official$classCode <- match(polyClass, classes)
+  cellClass <- terra::values(terra::rasterize(official, thlb, field = "classCode"), mat = FALSE)
+  polyRow <- function(keep, item, section, cellKeep) {
+    data.table::data.table(
+      section = section, item = item, rule = NA_character_,
+      officialArea_ha = sum(official$area_ha[keep], na.rm = TRUE),
+      officialThlbArea_ha = sum(official$thlb_area_ha[keep], na.rm = TRUE),
+      thresholdKeeps_ha = sum(official$area_ha[keep & official$thlb_fact >= threshold], na.rm = TRUE),
+      gridArea_ha = sum(cellKeep) * cellHa,
+      runThlbArea_ha = sum(cellKeep & inThlb) * cellHa,
+      forestedArea_ha = NA_real_, outsideThlb_ha = NA_real_)
+  }
+  total <- polyRow(rep(TRUE, length(polyClass)), "THLB", "total", !is.na(cellClass))
+  total$runThlbArea_ha <- sum(inThlb) * cellHa  # the whole THLB, inside a polygon or not
+  byClass <- lapply(seq_along(classes), function(i)
+    polyRow(polyClass %in% classes[i], classes[i], "thlbFactClass", cellClass %in% i))
+
+  zones <- harvestConstraints$zones
+  rules <- harvestConstraints$rules
+  byZone <- if (!is.null(zones)) lapply(names(zones), function(z) {
+    cells <- terra::values(zones[[z]], mat = FALSE) %in% 1
+    data.table::data.table(
+      section = "zone", item = z,
+      rule = paste(unique(rules$type[rules$zoneLayer == z]), collapse = ", "),
+      officialArea_ha = NA_real_, officialThlbArea_ha = NA_real_, thresholdKeeps_ha = NA_real_,
+      gridArea_ha = sum(cells) * cellHa, runThlbArea_ha = sum(cells & inThlb) * cellHa,
+      forestedArea_ha = if (is.null(forestedPixels)) NA_real_
+                        else sum(which(cells) %in% forestedPixels) * cellHa,
+      outsideThlb_ha = sum(cells & !inThlb) * cellHa)
+  })
+  data.table::rbindlist(c(list(total), byClass, byZone))
 }

@@ -2,7 +2,10 @@
 ## written by a 4 x 4 simulation of disturbanceApply_LandR for 2025 and 2026 with checkMassBalance =
 ## TRUE (fixtures/make-disturbanceTable.R), with the run manifest of a completed 2025-2026 run
 ## (fixtures/runManifest.dcf). 2025: clearcuts on pixels 1 and 9, and two rows on pixel 3; 2026: a
-## partial cut on pixel 2 and a clearcut on pixel 10.
+## partial cut on pixel 2 and a clearcut on pixel 10. The harvest-constraint files next to them and
+## the netdown fixtures in fixtures/netdown/ are written by fixtures/make-constraints.R: zone
+## "protected" (noHarvest) on pixels 13-16, zone "uwr" (minAge) on pixels 1, 2, 5 and 9; THLB on
+## pixels 1-6; one official THLB polygon per row with thlb_fact 1, 0.5, 0.3 and 0.
 ## From the project folder (testthat and data.table must be on the library path):
 ##   Rscript --no-init-file -e 'testthat::test_file("tests/testthat/test-checks.R")'
 
@@ -15,7 +18,8 @@ fixtureCopy <- function() {
   dir.create(file.path(tmp, "disturbanceTable"), recursive = TRUE)
   file.copy(list.files(file.path(fixture, "disturbanceTable"), full.names = TRUE),
             file.path(tmp, "disturbanceTable"))
-  file.copy(file.path(fixture, "runManifest.dcf"), tmp)
+  file.copy(file.path(fixture, c("runManifest.dcf", "harvestConstraintZones.tif",
+                                 "harvestConstraintRules.csv")), tmp)
   tmp
 }
 
@@ -155,4 +159,84 @@ test_that("writeRunManifest() and completeRunManifest() record the run and its s
   expect_false(identical(m$completed, "NA"))
   expect_identical(m$seed, "1")
   expect_identical(completedRunYears(tmp), 2025:2026)
+})
+
+## ---- Harvest constraints ----
+
+test_that("checkNoHarvestZones() counts planned cells in noHarvest zones: zero in a clean run", {
+  nh <- checkNoHarvestZones(fixture)
+  expect_s3_class(nh, "data.table")
+  expect_identical(names(nh), c("year", "plannedCells", "cellsInNoHarvestZones"))
+  expect_identical(nh$year, c(2025L, 2026L))
+  expect_identical(nh$plannedCells, c(3L, 2L))
+  ## pixels 1 and 9 are in the minAge zone, which is not a noHarvest zone
+  expect_identical(nh$cellsInNoHarvestZones, c(0L, 0L))
+})
+
+test_that("checkNoHarvestZones() stops for a year with a planned pixel in a noHarvest zone", {
+  tmp <- fixtureCopy()
+  f <- file.path(tmp, "disturbanceTable", "planned_2026.csv")
+  x <- data.table::fread(f)
+  x <- rbind(x, x[.N][, pixelIndex := 14L])  # pixel 14 is in "protected"
+  data.table::fwrite(x, f)
+  expect_error(checkNoHarvestZones(tmp), "2026: 1 planned cell.*protected")
+})
+
+test_that("checkNoHarvestZones() needs the rules; without zones nothing is constrained", {
+  tmp <- fixtureCopy()
+  file.remove(file.path(tmp, "harvestConstraintRules.csv"))
+  expect_error(checkNoHarvestZones(tmp), "harvestConstraintRules.csv")
+  ## no zones: header-only rules and no zones file, as harvestConstraints_BC writes them
+  tmp <- fixtureCopy()
+  file.remove(file.path(tmp, "harvestConstraintZones.tif"))
+  writeLines(readLines(file.path(fixture, "harvestConstraintRules.csv"), n = 1),
+             file.path(tmp, "harvestConstraintRules.csv"))
+  expect_identical(checkNoHarvestZones(tmp)$cellsInNoHarvestZones, c(0L, 0L))
+  ## a noHarvest rule whose zone layer is missing from the zones file is refused
+  tmp <- fixtureCopy()
+  rules <- data.table::fread(file.path(tmp, "harvestConstraintRules.csv"))
+  rules[1, zoneLayer := "elsewhere"]
+  data.table::fwrite(rules, file.path(tmp, "harvestConstraintRules.csv"))
+  expect_error(checkNoHarvestZones(tmp), "elsewhere")
+  ## and so is an interrupted run, as for the other checks
+  tmp <- fixtureCopy()
+  setManifest(tmp, status = "running")
+  expect_error(checkNoHarvestZones(tmp), "did not complete")
+})
+
+## ---- Netdown report ----
+
+test_that("netdownReport() compares the official THLB with the run's, by class and by zone", {
+  thlb <- terra::rast(file.path(fixture, "netdown", "thlb.tif"))
+  zones <- terra::rast(file.path(fixture, "harvestConstraintZones.tif"))
+  rules <- data.table::fread(file.path(fixture, "harvestConstraintRules.csv"))
+  nd <- netdownReport(thlb, list(zones = zones, rules = rules),
+                      officialGdb = file.path(fixture, "netdown", "official.gpkg"),
+                      forestedPixels = 1:14)
+  expect_s3_class(nd, "data.table")
+  expect_identical(names(nd), c("section", "item", "rule", "officialArea_ha", "officialThlbArea_ha",
+                                "thresholdKeeps_ha", "gridArea_ha", "runThlbArea_ha",
+                                "forestedArea_ha", "outsideThlb_ha"))
+  expect_identical(nd$section, c("total", rep("thlbFactClass", 4), rep("zone", 2)))
+  expect_identical(nd$item, c("THLB", "0", "(0, 0.5)", "[0.5, 1)", "1", "protected", "uwr"))
+  ## official: 4 ha per row, THLB 4 x thlb_fact; the 0.5 threshold keeps the two top rows whole
+  expect_equal(nd$officialArea_ha, c(16, 4, 4, 4, 4, NA, NA))
+  expect_equal(nd$officialThlbArea_ha, c(7.2, 0, 1.2, 2, 4, NA, NA))
+  expect_equal(nd$thresholdKeeps_ha, c(8, 0, 0, 4, 4, NA, NA))
+  ## the run's THLB (pixels 1-6): the top row and two cells of the second
+  expect_equal(nd$gridArea_ha, c(16, 4, 4, 4, 4, 4, 4))
+  expect_equal(nd$runThlbArea_ha, c(6, 0, 0, 2, 4, 0, 3))
+  ## zones: forested = pixels 1-14; outside the THLB = zone cells not in it
+  expect_identical(nd$rule, c(NA, NA, NA, NA, NA, "noHarvest", "minAge"))
+  expect_equal(nd$forestedArea_ha, c(NA, NA, NA, NA, NA, 2, 4))
+  expect_equal(nd$outsideThlb_ha, c(NA, NA, NA, NA, NA, 4, 1))
+})
+
+test_that("netdownReport() without forested pixels or zones", {
+  thlb <- terra::rast(file.path(fixture, "netdown", "thlb.tif"))
+  nd <- netdownReport(thlb, list(zones = NULL, rules = NULL),
+                      officialGdb = file.path(fixture, "netdown", "official.gpkg"))
+  expect_identical(nd$section, c("total", rep("thlbFactClass", 4)))
+  expect_error(netdownReport(thlb, list(zones = NULL, rules = NULL),
+                             officialGdb = file.path(tempdir(), "none.gdb")), "none.gdb")
 })
