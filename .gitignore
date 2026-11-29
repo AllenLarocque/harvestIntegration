@@ -1,0 +1,14 @@
+# Data, results and run files: made by the runs, not kept in git
+inputs/
+outputs/
+scratch/
+cache/
+logs/
+.Rprofile
+.Rhistory
+.RData
+.Rdata
+.Rproj.user/
+.secret
+.secrets
+.Restart*
