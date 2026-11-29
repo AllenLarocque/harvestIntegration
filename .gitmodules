@@ -16,12 +16,6 @@
 [submodule "modules/Biomass_yieldTables"]
 	path = modules/Biomass_yieldTables
 	url = https://github.com/PredictiveEcology/Biomass_yieldTables
-[submodule "modules/thlbBC"]
-	path = modules/thlbBC
-	url = https://github.com/PredictiveEcology/thlbBC
-[submodule "modules/harvestConstraintsBC"]
-	path = modules/harvestConstraintsBC
-	url = https://github.com/PredictiveEcology/harvestConstraintsBC
 [submodule "modules/Biomass_core"]
 	path = modules/Biomass_core
 	url = https://github.com/PredictiveEcology/Biomass_core
@@ -34,3 +28,9 @@
 [submodule "modules/regenerate_LandR"]
 	path = modules/regenerate_LandR
 	url = https://github.com/AllenLarocque/regenerate_LandR
+[submodule "modules/harvestConstraints_BC"]
+	path = modules/harvestConstraints_BC
+	url = https://github.com/AllenLarocque/harvestConstraints_BC
+[submodule "modules/standInventory_LandR"]
+	path = modules/standInventory_LandR
+	url = https://github.com/AllenLarocque/standInventory_LandR

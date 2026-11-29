@@ -1,6 +1,8 @@
 ## LandR forest growth with harvest on a BC Timber Supply Area, through the harvest chain
 ##   simpleHarvestPlanning (plan) -> disturbanceApply_LandR (apply) -> regenerate_LandR (replant)
-## which runs each year before LandR growth (Biomass_core). No fire, no CBM yet.
+## which runs each year before LandR growth (Biomass_core). No fire, no CBM yet. The planner reads
+## the shared stand inventory (standInventory_LandR, built each year before the harvest) and the
+## shared THLB and harvest constraints (harvestConstraints_BC, built once at init).
 ##
 ## Run from this folder: Rscript global.R. Set `doRun <- FALSE` first to stop after setupProject().
 ## The first run in a new project installs the packages and may then ask for a fresh R session
@@ -44,6 +46,9 @@ out <- SpaDES.project::setupProject(
   .endYear = .endYear,
   .bcLevel = .bcLevel,
   .thlbAge = .thlbAge,
+  .thlbMethod = .thlbMethod,
+  .standInventory = .standInventory,
+  .includeDeferrals = .includeDeferrals,
   .prescription = .prescription,
   .rep = .rep,
   .seed = .seed,
@@ -54,6 +59,10 @@ out <- SpaDES.project::setupProject(
                      .endYear = 2035,
                      .bcLevel = "ZONE",             # BEC level for ecoregions: "ZONE" or "SUBZONE"
                      .thlbAge = 160L,               # age at which a stand must reach 6000 g/m2 to be loggable
+                     .thlbMethod = "matchArea",     # official THLB fraction -> THLB: "matchArea" (official area
+                                                    # per unit) or "threshold" (fraction >= 0.5)
+                     .standInventory = TRUE,        # planner reads stand age and leading species from standInventory
+                     .includeDeferrals = FALSE,     # TRUE: old-growth priority deferral areas are no harvest
                      .prescription = NA_character_, # regenPrescriptions row for harvested pixels; NA = "natural"
                      .rep = 1L,                     # replicate number (output folder only)
                      .seed = 1L,                    # random seed of the simulation years (see the end of this file)
@@ -70,15 +79,16 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
-              , "PredictiveEcology/thlbBC@7ddefcc409b38d6791587b31815660a6272c46d9"               # where logging is allowed (THLB)
-              , "PredictiveEcology/harvestConstraintsBC@7bc226ce78b58db44b2a273d6149990c7d3214d2" # parks, habitat, scenic areas, watersheds
+              , "AllenLarocque/harvestConstraints_BC@cf16e2a5e3563d8509ce8ab85f1de817e7bd158e"    # THLB and harvest-constraint zones and rules
               , "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26"         # growth
-              , "AllenLarocque/simpleHarvestPlanning@af932e669fb5dc39229ecc57d741e2f43b0addf3"    # plan: Hanzlik cut, written as planned rows
+              , "AllenLarocque/standInventory_LandR@759ed591de82cbeea1e8f9dd49b044517c0e7f21"     # stand inventory, each year before the harvest
+              , "AllenLarocque/simpleHarvestPlanning@15722e544a21427c9a7bfc4eafbb33cdf9fe3491"    # plan: Hanzlik cut, written as planned rows
               , "AllenLarocque/disturbanceApply_LandR@49141c682d32d673a8f9ba4b44020a280e08b328"   # apply: removes the planned biomass
               , "AllenLarocque/regenerate_LandR@70ed8c480399ff69a7992ee31e9ffb6fa5516755"),       # replant: regenPrescriptions
   times = list(start = 2025, end = .endYear),
   ## the project's own library; module reqdPkgs are added by setupProject
   packages = c("AllenLarocque/disturbanceTable@a38702bde0351b4797d037264fa85957de2a4647" # the disturbance table the chain shares
+               , "AllenLarocque/integrationSchemas@ad32a551db5adeb0ad5c640e83896e87d1329785 (>= 0.1.0)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@development (>= 3.2.1.9053)"
                , "PredictiveEcology/timberSupply@development (>= 0.0.0.9004)" # bcManagementUnit(), for the study area
                , "PredictiveEcology/LandR@development (>= 1.2.0.9064)"        # the SCANFI grid below
@@ -91,11 +101,14 @@ out <- SpaDES.project::setupProject(
                                      balanceGrowth = TRUE), # lets spruce, fir and pine grow side by side
     localEcozones = list(bcLevel = .bcLevel),
     Biomass_yieldTables = list(maxAge = .thlbAge),
-    thlbBC = list(age = .thlbAge),
+    harvestConstraints_BC = list(thlbAge = .thlbAge, thlbMethod = .thlbMethod,
+                                 includeDeferrals = .includeDeferrals),
     simpleHarvestPlanning = list(hanzlik = TRUE, harvestType = .harvestType, rotationAge = .rotationAge,
                                  harvestPriority = 2.5,        # before apply (3) and replant (3.5), before growth (5, 6)
                                  writeDisturbanceTable = TRUE, # the cut becomes planned rows of disturbanceTable
-                                 harvestPrescription = .prescription),
+                                 harvestPrescription = .prescription,
+                                 useHarvestConstraints = TRUE,  # rotation ages and no-harvest zones from harvestConstraints
+                                 useStandInventory = .standInventory),
     disturbanceApply_LandR = list(checkMassBalance = TRUE)    # massBalance_<year>.csv next to planned/applied
   ),
   ## objects; each may use the ones above it. The area, in longitude/latitude: the management unit from
@@ -122,14 +135,15 @@ out <- SpaDES.project::setupProject(
 
 ## Module init order, as in a run without the apply and replant modules. Both of them expect and
 ## create cohortData and pixelGroupMap, and the planner reads cohortData and writes disturbanceTable;
-## SpaDES removes the dependency edges on the resulting cycles (through Biomass_yieldTables, thlbBC and
-## harvestConstraintsBC), and the automatic order ran Biomass_yieldTables' init before
+## SpaDES removes the dependency edges on the resulting cycles (through Biomass_yieldTables and
+## harvestConstraints_BC), and the automatic order ran Biomass_yieldTables' init before
 ## Biomass_borealDataPrep had made cohortData. The two modules' loadOrder metadata places them after
 ## Biomass_borealDataPrep and Biomass_core but cannot order the other modules, so this stays. Modules
-## not listed here (if any are added) init after these.
+## not listed here (if any are added) init after these. standInventory_LandR inits before the planner
+## (its yearly build, priority 2, runs before the harvest, 2.5, either way).
 initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData", "Biomass_borealDataPrep",
-               "Biomass_speciesParameters", "Biomass_core", "Biomass_yieldTables", "thlbBC",
-               "harvestConstraintsBC", "simpleHarvestPlanning", "disturbanceApply_LandR", "regenerate_LandR")
+               "Biomass_speciesParameters", "Biomass_core", "Biomass_yieldTables", "harvestConstraints_BC",
+               "standInventory_LandR", "simpleHarvestPlanning", "disturbanceApply_LandR", "regenerate_LandR")
 out$loadOrder <- union(intersect(initOrder, unlist(out$modules)), unlist(out$modules))
 
 if (isTRUE(doRun)) {
@@ -138,8 +152,8 @@ if (isTRUE(doRun)) {
   ## completed runs, so years of two runs are never mixed.
   ## (the settings as setupProject() resolved them, defaults included, are the dot elements of `out`)
   prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
-  settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".prescription",
-                    ".rep", ".seed")
+  settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
+                    ".standInventory", ".includeDeferrals", ".prescription", ".rep", ".seed")
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
                    settings = stats::setNames(out[settingNames], sub("^\\.", "", settingNames)))
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache
