@@ -245,8 +245,8 @@ checkNoHarvestZones <- function(outputPath) {
 ##     (zone cells not in the THLB: already netted out, so relaxing the zone there frees nothing).
 ##   note: on the total row, the number of polygons dropped because thlb_fact, area_ha or
 ##     thlb_area_ha is NA (also given as a message); NA otherwise.
-## Stops if the zones are not on the THLB's grid. Areas are cell counts times the cell area of
-## `thlb` (projected CRS in metres).
+## Stops if the zones are not on the THLB's grid. Areas are sums of true cell areas
+## (cellArea_ha() of `thlb`), so a grid that is not equal-area gives true hectares.
 netdownReport <- function(thlb, harvestConstraints, officialGdb, forestedPixels = NULL,
                           threshold = 0.5) {
   if (!file.exists(officialGdb))
@@ -267,7 +267,8 @@ netdownReport <- function(thlb, harvestConstraints, officialGdb, forestedPixels 
     official <- official[!dropped]
   }
   official <- terra::project(official, terra::crs(thlb))
-  cellHa <- prod(terra::res(thlb)) / 1e4
+  cellHa <- cellArea_ha(thlb)
+  area <- function(keep) sum(cellHa[keep])
   inThlb <- terra::values(thlb, mat = FALSE) %in% 1
 
   classes <- c("0", sprintf("(0, %s)", threshold), sprintf("[%s, 1)", threshold), "1")
@@ -284,20 +285,20 @@ netdownReport <- function(thlb, harvestConstraints, officialGdb, forestedPixels 
       officialArea_ha = sum(official$area_ha[keep], na.rm = TRUE),
       officialThlbArea_ha = sum(official$thlb_area_ha[keep], na.rm = TRUE),
       thresholdKeeps_ha = sum(official$area_ha[keep & official$thlb_fact >= threshold], na.rm = TRUE),
-      gridArea_ha = sum(cellKeep) * cellHa,
-      runThlbArea_ha = sum(cellKeep & inThlb) * cellHa,
+      gridArea_ha = area(cellKeep),
+      runThlbArea_ha = area(cellKeep & inThlb),
       forestedArea_ha = NA_real_, outsideThlb_ha = NA_real_, note = NA_character_)
   }
   total <- polyRow(rep(TRUE, length(polyClass)), "THLB", "total", !is.na(cellClass))
-  total$runThlbArea_ha <- sum(inThlb) * cellHa  # the whole THLB, inside a polygon or not
+  total$runThlbArea_ha <- area(inThlb)  # the whole THLB, inside a polygon or not
   total$note <- note
   byClass <- lapply(seq_along(classes), function(i)
     polyRow(polyClass %in% classes[i], classes[i], "thlbFactClass", cellClass %in% i))
   noPoly <- inThlb & is.na(cellClass)
   byClass[[length(byClass) + 1]] <- data.table::data.table(
     section = "thlbFactClass", item = "no polygon", rule = NA_character_, officialArea_ha = NA_real_,
-    officialThlbArea_ha = NA_real_, thresholdKeeps_ha = NA_real_, gridArea_ha = sum(noPoly) * cellHa,
-    runThlbArea_ha = sum(noPoly) * cellHa, forestedArea_ha = NA_real_, outsideThlb_ha = NA_real_,
+    officialThlbArea_ha = NA_real_, thresholdKeeps_ha = NA_real_, gridArea_ha = area(noPoly),
+    runThlbArea_ha = area(noPoly), forestedArea_ha = NA_real_, outsideThlb_ha = NA_real_,
     note = NA_character_)
 
   rules <- harvestConstraints$rules
@@ -307,10 +308,33 @@ netdownReport <- function(thlb, harvestConstraints, officialGdb, forestedPixels 
       section = "zone", item = z,
       rule = paste(unique(rules$type[rules$zoneLayer == z]), collapse = ", "),
       officialArea_ha = NA_real_, officialThlbArea_ha = NA_real_, thresholdKeeps_ha = NA_real_,
-      gridArea_ha = sum(cells) * cellHa, runThlbArea_ha = sum(cells & inThlb) * cellHa,
+      gridArea_ha = area(cells), runThlbArea_ha = area(cells & inThlb),
       forestedArea_ha = if (is.null(forestedPixels)) NA_real_
-                        else sum(which(cells) %in% forestedPixels) * cellHa,
-      outsideThlb_ha = sum(cells & !inThlb) * cellHa, note = NA_character_)
+                        else area(cells & seq_along(cells) %in% forestedPixels),
+      outsideThlb_ha = area(cells & !inThlb), note = NA_character_)
   })
   data.table::rbindlist(c(list(total), byClass, byZone))
+}
+
+## True area (ha) of each cell of the SpatRaster `r`, in cell order: terra::cellSize() with
+## transform = TRUE, so a grid that is not equal-area (e.g. Lambert Conformal Conic) gives the
+## area on the ground rather than the nominal resolution squared.
+cellArea_ha <- function(r) {
+  terra::values(terra::cellSize(r, unit = "ha", transform = TRUE), mat = FALSE)
+}
+
+## Stops if the THLB report of harvestConstraints_BC (sim$thlbReport) has a unit whose official
+## THLB was not read (NA rasterisedArea_ha), naming the unit(s) and their notes; the module stops
+## on such a unit by default, so this guards a run made with thlbReadFailure = "yieldCurves".
+## Returns the report invisibly.
+checkThlbReport <- function(thlbReport) {
+  if (is.null(thlbReport) || !"rasterisedArea_ha" %in% names(thlbReport))
+    stop("checkThlbReport: no thlbReport with a rasterisedArea_ha column", call. = FALSE)
+  bad <- is.na(thlbReport$rasterisedArea_ha)
+  if (any(bad))
+    stop("The official THLB of ", paste(thlbReport$unit[bad], collapse = ", "),
+         " was not read (", paste(stats::na.omit(thlbReport$note[bad]), collapse = "; "),
+         "); the THLB would use the yield-curve rule there. Re-run when the BC Data Catalogue ",
+         "is reachable.", call. = FALSE)
+  invisible(thlbReport)
 }

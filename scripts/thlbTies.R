@@ -13,10 +13,10 @@ tfl <- timberSupply::bcAdminPolys(rtm, "TFL")
 if (nrow(tfl)) covered <- terra::mask(covered, tfl, inverse = TRUE)
 inCover <- !is.na(terra::values(covered, mat = FALSE)) & !is.na(terra::values(rtm, mat = FALSE))
 f[!inCover | is.na(f)] <- 0
-cellHa <- prod(terra::res(rtm)) / 1e4
+cellHa <- terra::values(terra::cellSize(rtm, unit = "ha", transform = TRUE), mat = FALSE)  # true areas
 S <- sum(f); N <- min(round(S), sum(f > 0)); cutoff <- sort(f[f > 0], decreasing = TRUE)[N]
 cat(sprintf(paste0("%s: sum(fraction) = %.4f cells (%.3f ha); N = %d; cutoff = %.7f; cells above ",
                    "the cutoff %d; cells at the cutoff %d; marked %d (%.3f ha); tie overshoot %d ",
                    "cell(s)\n"),
-            unit, S, S * cellHa, N, cutoff, sum(f > cutoff), sum(f == cutoff), sum(f >= cutoff),
-            sum(f >= cutoff) * cellHa, sum(f >= cutoff) - N))
+            unit, S, sum(f * cellHa), N, cutoff, sum(f > cutoff), sum(f == cutoff), sum(f >= cutoff),
+            sum(cellHa[f >= cutoff]), sum(f >= cutoff) - N))

@@ -1,4 +1,4 @@
-## Saves the objects the phase 2b checks need (scripts/check-2b.R) in <outputPath>/post/. Source it
+## Saves the objects the shared-inventory and constraints checks need (scripts/check-2b.R) in <outputPath>/post/. Source it
 ## after global.R, in the same R session (it uses `out` and `sim`), e.g. from the project folder:
 ##   Rscript -e 'outputRoot <- "outputs/check-2b-full"; source("global.R"); source("scripts/saveRunObjects.R")'
 post <- file.path(out$paths$outputPath, "post")

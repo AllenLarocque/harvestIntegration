@@ -295,3 +295,53 @@ test_that("netdownReport() without forested pixels or zones", {
   expect_error(netdownReport(thlb, list(zones = NULL, rules = NULL),
                              officialGdb = file.path(tempdir(), "none.gdb")), "none.gdb")
 })
+
+test_that("cellArea_ha() and netdownReport() use true cell areas on a non-equal-area grid", {
+  lcc <- paste("+proj=lcc +lat_0=0 +lon_0=-95 +lat_1=49 +lat_2=77 +x_0=0 +y_0=0",
+               "+datum=NAD83 +units=m +no_defs")
+  x0 <- -1780000; y0 <- 7300000
+  thlb <- terra::rast(nrows = 4, ncols = 4, xmin = x0, xmax = x0 + 400, ymin = y0,
+                      ymax = y0 + 400, crs = lcc)
+  terra::values(thlb) <- c(rep(1, 6), rep(NA, 10))
+  cs <- cellArea_ha(thlb)
+  expect_length(cs, 16L)
+  expect_equal(cs, terra::values(terra::cellSize(thlb, unit = "ha", transform = TRUE),
+                                 mat = FALSE))
+  expect_gt(abs(sum(cs) - 16), 0.1)  # nominal 1 ha cells are not the true areas here
+  ## one official polygon per row, thlb_fact 1, 0.5, 0.3 and 0 from the top row down
+  rows <- lapply(1:4, function(i) terra::vect(terra::ext(x0, x0 + 400, y0 + 400 - 100 * i,
+                                                         y0 + 500 - 100 * i), crs = lcc))
+  official <- do.call(rbind, rows)
+  official$thlb_fact <- c(1, 0.5, 0.3, 0)
+  official$area_ha <- 4
+  official$thlb_area_ha <- 4 * official$thlb_fact
+  gpkg <- file.path(tempfile("netdown_"), "official.gpkg")
+  dir.create(dirname(gpkg))
+  terra::writeVector(official, gpkg)
+  zones <- terra::rast(thlb); terra::values(zones) <- c(NA, NA, NA, NA, 1, 1, 1, 1, rep(NA, 8))
+  names(zones) <- "z"
+  rules <- data.table::data.table(zoneLayer = "z", type = "noHarvest")
+  nd <- netdownReport(thlb, list(zones = zones, rules = rules), officialGdb = gpkg,
+                      forestedPixels = c(5, 6, 7))
+  expect_equal(nd$gridArea_ha[1], sum(cs))
+  expect_equal(nd$runThlbArea_ha[1], sum(cs[1:6]))
+  expect_equal(nd$runThlbArea_ha[nd$item == "1"], sum(cs[1:4]))
+  z <- nd[item == "z"]
+  expect_equal(z$gridArea_ha, sum(cs[5:8]))
+  expect_equal(z$runThlbArea_ha, sum(cs[5:6]))
+  expect_equal(z$forestedArea_ha, sum(cs[5:7]))
+  expect_equal(z$outsideThlb_ha, sum(cs[7:8]))
+})
+
+## ---- THLB report guard ----
+
+test_that("checkThlbReport() stops on a unit whose official THLB was not read", {
+  ok <- data.table::data.table(unit = c("tsa40", "tsa41"), officialArea_ha = c(10, 0),
+                               rasterisedArea_ha = c(9.5, 0), note = NA_character_)
+  expect_identical(checkThlbReport(ok), ok)
+  bad <- data.table::copy(ok)[unit == "tsa41", `:=`(rasterisedArea_ha = NA_real_,
+                                                   note = "official THLB not read: timeout")]
+  expect_error(checkThlbReport(bad), "tsa41.*not read.*timeout")
+  expect_error(checkThlbReport(NULL), "thlbReport")
+  expect_error(checkThlbReport(data.table::data.table(unit = "tsa40")), "rasterisedArea_ha")
+})
