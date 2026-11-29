@@ -176,12 +176,14 @@ out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules
 
 ## ws3 runs in Python, through reticulate: declare its pinned version before Python starts (the
 ## module inits import it). reticulate may still bind an existing environment that holds another
-## version, so the version is checked after the inits (checkWs3Version()).
+## version, so the version is checked at once, before the data preparation (checkWs3Version(); this
+## starts Python, which py_require() must precede).
 ## PYTHONHASHSEED fixes Python's string hashing (and so the iteration order of its sets) for the
 ## session; it is read when Python starts. The random generators are seeded with .seed below.
 if (out$.planner == "ws3") {
   Sys.setenv(PYTHONHASHSEED = "0")
-  reticulate::py_require(c("ws3==1.0.5", "pulp"))
+  reticulate::py_require(c(paste0("ws3==", ws3Version), "pulp"))  # ws3Version: R/launcherSetup.R
+  checkWs3Version()
 }
 
 ## Module init order, as in a run without the apply and replant modules. Both of them expect and
@@ -213,8 +215,6 @@ if (isTRUE(doRun)) {
   ## draw no random numbers and the same inits computed afresh may, so a seed set earlier would make
   ## a run depend on what was cached. The same settings and seed give the same simulation years.
   sim <- SpaDES.core::simInit2(out)
-  ## the inits imported Python's ws3: stop unless it is the version declared above (R/launcherSetup.R)
-  if (out$.planner == "ws3") checkWs3Version()
   ## (the planner's first simulation-year event: simpleHarvestPlanning's harvest, or ws3's plan)
   sim <- SpaDES.core::spades(sim, events = list(.stopBefore = plannerFirstEvent(out$.planner)))
   ## the THLB must come from the official THLB of every unit (R/checks.R)

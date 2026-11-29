@@ -46,12 +46,13 @@ test_that("checkWs3Version() accepts the required ws3 and stops on another versi
   skip_if_not_installed("reticulate")
   ## in a separate R session (it starts Python), with this session's library path (R_LIBS)
   src <- normalizePath(testthat::test_path("..", "..", "R", "launcherSetup.R"))
-  code <- paste0('source(', deparse(src), '); reticulate::py_require(c("ws3==1.0.5", "pulp")); ',
+  code <- paste0('source(', deparse(src), '); reticulate::py_require(c(paste0("ws3==", ws3Version), "pulp")); ',
                  'ok <- tryCatch(checkWs3Version(), error = function(e) "error"); ',
                  'bad <- tryCatch(checkWs3Version("9.9.9"), error = function(e) conditionMessage(e)); ',
                  'cat("ok:", ok, "\\n"); cat("bad:", bad, "\\n")')
   out <- suppressWarnings(system2("Rscript", c("--no-init-file", "-e", shQuote(code)),
                                   stdout = TRUE, stderr = FALSE))
-  skip_if_not(any(out == "ok: 1.0.5 "), paste("ws3 1.0.5 not available:", paste(out, collapse = " ")))
-  expect_true(any(grepl("^bad: Python ws3 9.9.9 is required .*found 1.0.5", out)))
+  skip_if_not(any(out == paste0("ok: ", ws3Version, " ")),
+              paste("ws3", ws3Version, "not available:", paste(out, collapse = " ")))
+  expect_true(any(grepl(paste0("^bad: Python ws3 9.9.9 is required .*found ", ws3Version), out, fixed = FALSE)))
 })

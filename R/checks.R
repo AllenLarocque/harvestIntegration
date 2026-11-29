@@ -389,6 +389,9 @@ checkZoneShares <- function(outputPath) {
                                   belowAge = numeric(), zoneArea_ha = numeric(),
                                   youngArea_ha = numeric(), limit_ha = numeric(),
                                   excess_ha = numeric(), cutArea_ha = numeric())
+  ## a completed run has an applied_<year>.csv for every year, whether or not there are share rules
+  applied <- disturbanceTableFiles(outputPath, "applied")
+  checkRunYears(names(applied), runYears, "applied", outputPath)
   if (!nrow(rules)) return(empty)
   bad <- is.na(rules$maxShare) | is.na(rules$belowAge)
   if (any(bad))
@@ -413,8 +416,6 @@ checkZoneShares <- function(outputPath) {
 
   ## clearcut pixels by year, from the applied rows: a pixel whose applied rows that year are all
   ## clearcuts (whole pixel)
-  applied <- disturbanceTableFiles(outputPath, "applied")
-  checkRunYears(names(applied), runYears, "applied", outputPath)
   cuts <- data.table::rbindlist(lapply(applied, function(f) {
     a <- data.table::fread(f, select = c("year", "pixelIndex", "type"))
     a[, list(clear = all(type %in% "clearcut")), by = c("year", "pixelIndex")][clear == TRUE,

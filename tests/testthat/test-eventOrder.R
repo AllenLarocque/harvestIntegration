@@ -44,7 +44,8 @@ ws3Unavailable <- function() {
   if (!requireNamespace("reticulate", quietly = TRUE))
     return("the R package reticulate is not on this library path")
   ## the child inherits this session's library path (R_LIBS)
-  code <- paste0('reticulate::py_require(c("ws3==1.0.5", "pulp")); ',
+  source(testthat::test_path("..", "..", "R", "launcherSetup.R"), local = TRUE)  # ws3Version
+  code <- paste0('reticulate::py_require(c("ws3==', ws3Version, '", "pulp")); ',
                  'v <- tryCatch(as.character(reticulate::import("ws3")$`__version__`), ',
                  'error = function(e) paste("import failed:", conditionMessage(e))); ',
                  'cat("ws3:", gsub("\\n", " ", v), "\\n")')
@@ -53,7 +54,7 @@ ws3Unavailable <- function() {
   line <- grep("^ws3: ", out, value = TRUE)
   if (!length(line)) return("the reticulate check session printed nothing (Python could not start)")
   v <- sub("^ws3: ", "", trimws(line[1]))
-  if (identical(v, "1.0.5")) "" else paste0("Python ws3 1.0.5 is required; found: ", v)
+  if (identical(v, ws3Version)) "" else paste0("Python ws3 ", ws3Version, " is required; found: ", v)
 }
 
 ## the run manifest of a run (R/checks.R, sourced from the project folder `root`)

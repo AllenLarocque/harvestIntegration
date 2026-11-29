@@ -486,3 +486,11 @@ test_that("checkZoneShares() stops on missing applied files and on an inventory 
             overwrite = TRUE)
   expect_error(checkZoneShares(dir), "standInventory_year2026.rds holds the inventory of year\\(s\\) 2025")
 })
+
+test_that("checkZoneShares() stops on a missing applied file also when there is no share rule", {
+  dir <- zoneSharesRun()
+  rules <- data.table::fread(file.path(dir, "harvestConstraintRules.csv"))
+  data.table::fwrite(rules[type == "noHarvest"], file.path(dir, "harvestConstraintRules.csv"))
+  file.remove(file.path(dir, "disturbanceTable", "applied_2025.csv"))
+  expect_error(checkZoneShares(dir), "applied_<year>.csv .*years missing: 2025")
+})

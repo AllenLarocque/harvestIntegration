@@ -130,11 +130,13 @@ its exit status alone.
 
 With `.planner <- "ws3"`, `global.R` replaces `simpleHarvestPlanning` by `biomass_yieldTablesWS3`
 and `biomass_ws3Harvest` (both pinned; submodules in `modules/`), and declares the Python
-requirement `reticulate::py_require(c("ws3==1.0.5", "pulp"))` before Python starts. reticulate
+requirement `reticulate::py_require(c("ws3==1.0.5", "pulp"))` before Python starts (the version
+is the one constant `ws3Version` in `R/launcherSetup.R`). reticulate
 does not always honour it: it may bind an existing Python environment (here
 `~/.virtualenvs/r-reticulate`) whatever ws3 version that holds, or build one with uv (the first run
-then needs pypi.org). So after the module inits `global.R` checks the version ws3 reports
-(`checkWs3Version()`, `R/launcherSetup.R`) and stops unless it is 1.0.5.
+then needs pypi.org). So right after `py_require()`, before the data preparation, `global.R`
+checks the version ws3 reports (`checkWs3Version()`, `R/launcherSetup.R`) and stops unless it is
+1.0.5.
 `biomass_ws3Harvest` runs with:
 
 | Parameter | Value | |
@@ -410,7 +412,7 @@ cell areas; removed biomass is the applied rows' `removedB` times the true cell 
 | Mass balance, largest yearly `relDiff` | 0 | 0 |
 | Planned cells in no-harvest zones (`checkNoHarvestZones()`) | 0 | 0 |
 | Planned cells outside the THLB | 0 | |
-| Zone shares (`checkZoneShares()`) | 32 of 33 rows `ok`; one (visualQuality_R, 2035, +0.18 ha) within one cell | visualQuality_R over its cap from 2028 (8.8% in 2035); the other two zones `ok` every year (measured on the rerun below, which plans the same rows) |
+| Zone shares (`checkZoneShares()`) | 32 of 33 rows `ok`; one (visualQuality_R, 2035, +0.18 ha) within one cell | 24 of 33 rows `ok`: visualQuality_R not `ok` from 2027 (3.00%, 0.4 ha over, within one cell) and over by more than one cell from 2028 (8.8% in 2035); the other two zones `ok` every year (measured on the rerun below, which plans the same rows) |
 | Development types left out of the plan for lack of a yield curve | none (no warning) | |
 | ws3 plan event, 2025 / 2035 | 97 s / 77 s | |
 | Wall time, peak memory | 4.9 min, 10.0 GB | 10.5 min, 14.3 GB |
@@ -457,12 +459,15 @@ volume, and ws3's volume is known per period only, above):
   (`planned_<year>.csv` identical byte for byte, 2025–2035). `simpleHarvestPlanning` turns a
   `maxShareBelowAge` rule into a rotation age (`belowAge / maxShare`; its rotation-age map is 633
   years on every visualQuality_R pixel), yet it plans pixels in that zone every year (10 in 2030, for
-  example). `checkZoneShares()` on the rerun finds visualQuality_R's young share at 1.3% in 2025
-  and 8.8% in 2035, against a 3% cap, with 18 to 103 ha cut in the zone each year. Why the planner
+  example). `checkZoneShares()` on the rerun finds visualQuality_R's young share at 1.3% in 2025,
+  3.00% in 2027 (0.4 ha over the 3% cap: not `ok`, within one cell), over the cap by more than one
+  cell from 2028 (4.3%) and 8.8% in 2035, with 18 to 103 ha cut in the zone each year. Why the planner
   cuts there was not investigated here.
 
 The tables are printed by `scripts/check-2c.R`, which also writes `perYear.csv` and
-`zoneShares.csv` in `outputs/check-2c-ws3/`:
+`zoneShares.csv` in `outputs/check-2c-ws3/`, and `zoneShares.csv` of the rerun in
+`outputs/check-2c-simple/` (made with
+`scripts/runMeasured.sh logs/run-2c-simple.log 'outputRoot <- "outputs/check-2c-simple"; source("global.R")'`):
 
 ```sh
 scripts/runMeasured.sh logs/run-2c-W.log '.planner <- "ws3"; outputRoot <- "outputs/check-2c-ws3"; source("global.R"); source("scripts/saveRunObjects.R")'
