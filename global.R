@@ -79,7 +79,7 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
-              , "AllenLarocque/harvestConstraints_BC@1f29a49a2d6c81485dc4e129e9d2544851073a46"    # THLB and harvest-constraint zones and rules
+              , "AllenLarocque/harvestConstraints_BC@cf16e2a5e3563d8509ce8ab85f1de817e7bd158e"    # THLB and harvest-constraint zones and rules
               , "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26"         # growth
               , "AllenLarocque/standInventory_LandR@759ed591de82cbeea1e8f9dd49b044517c0e7f21"     # stand inventory, each year before the harvest
               , "AllenLarocque/simpleHarvestPlanning@15722e544a21427c9a7bfc4eafbb33cdf9fe3491"    # plan: Hanzlik cut, written as planned rows
@@ -102,11 +102,7 @@ out <- SpaDES.project::setupProject(
     localEcozones = list(bcLevel = .bcLevel),
     Biomass_yieldTables = list(maxAge = .thlbAge),
     harvestConstraints_BC = list(thlbAge = .thlbAge, thlbMethod = .thlbMethod,
-                                 includeDeferrals = .includeDeferrals,
-                                 ## not cached: its init writes harvestConstraintZones.tif,
-                                 ## harvestConstraintRules.csv and thlbReport.csv to the run's output
-                                 ## folder, and an init taken from the cache would write none of them
-                                 .useCache = FALSE),
+                                 includeDeferrals = .includeDeferrals),
     simpleHarvestPlanning = list(hanzlik = TRUE, harvestType = .harvestType, rotationAge = .rotationAge,
                                  harvestPriority = 2.5,        # before apply (3) and replant (3.5), before growth (5, 6)
                                  writeDisturbanceTable = TRUE, # the cut becomes planned rows of disturbanceTable

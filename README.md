@@ -231,9 +231,13 @@ same rows as that re-run in every year; its THLB and its rotation-age map are id
   random, and the inventory's species is one of the tied ones.
 - Deferrals (run C): the deferral zone covers 57 917 ha, of which 26 870 ha (46%) is in the THLB, which
   is 2.6% of the THLB; 25 442 ha of it is in no other zone. The harvest fell by 1.8% against run B.
-- Wall times include the harvest-constraint layers being read from the BC Data Catalogue in every
-  run (`harvestConstraints_BC`'s init is not cached, see `global.R`). A temporary outage of that
-  service stops a run in its init ("There was an issue sending this WFS request"); run it again.
+- The wall times of A, B and C include reading the harvest-constraint layers from the BC Data
+  Catalogue and rasterising the official THLB: `harvestConstraints_BC`'s init was not in the cache
+  for those settings. A run that takes it from the cache skips that and still writes the zones,
+  rules and THLB report files (the module writes them in a separate event): run B repeated with
+  the init from the cache took 2.6 min (9.9 GB) and gave the same files and planned rows. A temporary outage of
+  the catalogue stops a run in that init ("There was an issue sending this WFS request"); run it
+  again.
 
 Netdown (run B, `netdownReport()` with the official TSA 40 geodatabase, whole unit):
 
