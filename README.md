@@ -23,8 +23,8 @@ All three run each year before LandR growth (`Biomass_core`): event priorities h
   the NFIS / SCANFI data (land cover, forest attributes)
 
 Packages need no manual install: `global.R` puts the project's own library first on the library
-path, installs `SpaDES.project` there if it is missing, and `setupProject()` installs everything
-else. Before that, `global.R` puts PredictiveEcology's r-universe first in `repos` (so the
+path, installs `SpaDES.project` there if it is missing (the SpaDES.project bootstrap, the one
+package installed outside `setupProject()`), and `setupProject()` installs everything else. Before that, `global.R` puts PredictiveEcology's r-universe first in `repos` (so the
 development versions of PredictiveEcology packages that other packages ask for, e.g. `SpaDES.tools`,
 can be installed) and replaces an unset CRAN mirror with `https://cloud.r-project.org`.
 
@@ -53,6 +53,8 @@ The settings are the `defaultDots` in `global.R`:
 | `.thlbAge` | `160L` | age at which a stand must reach 6000 g/m2 to be loggable |
 | `.prescription` | `NA` | regeneration prescription of harvested pixels (`NA` = `"natural"`) |
 | `.rep` | `1L` | replicate number (output folder only) |
+| `.seed` | `1L` | random seed of the simulation years, set with `set.seed()` after the module inits |
+| `.overwrite` | `FALSE` | `TRUE` deletes an earlier run's yearly files and run manifest in the output folder first |
 
 To change one for a single run, define it before sourcing, e.g. `.unit <- "TSA24"; source("global.R")`.
 Set `doRun <- FALSE` first to stop after `setupProject()`.
@@ -60,8 +62,28 @@ Set `doRun <- FALSE` first to stop after `setupProject()`.
 Each run writes to its own folder,
 `outputs/<unit>/<harvestType>_R<rotationAge>/<prescription>/rep<rep>/` (`natural` when
 `.prescription` is `NA`); the yearly planned, applied and mass-balance tables are in its
-`disturbanceTable/` folder. Settings not in the folder name (`.endYear`, `.bcLevel`, `.thlbAge`) do
-not change it, so runs that differ only in those need different `.rep` values.
+`disturbanceTable/` folder. Settings not in the folder name (`.endYear`, `.bcLevel`, `.thlbAge`,
+`.seed`) do not change it, so runs that differ only in those need different `.rep` values.
+
+Each run records itself in `runManifest.dcf` in its output folder (a text file, read with
+`read.dcf()`): its settings (seed included), start and end years, start and completion times, and
+its status, `running` while the simulation runs and `completed` once it has finished. A run stops
+before the simulation if its output folder already holds yearly files in `disturbanceTable/` (from
+an earlier or interrupted run), so years from two runs are never mixed. Set `.overwrite <- TRUE` to
+delete that folder and the manifest first; other outputs in the folder (e.g. the yearly
+`cumulativeHarvestMap` files) are overwritten year by year, and files of years after the new run's
+`.endYear` stay.
+
+The study area comes from `timberSupply::bcManagementUnit()` through `reproducible::prepInputs()`
+(as its `dlFun`): the first run downloads the management unit from the BC Data Catalogue and saves
+it as `bcManagementUnit_<unit>_EPSG4326.gpkg` in the inputs folder; later runs read that file.
+
+With the same settings and `.seed`, two runs give the same results (the test `test-seed.R` checks
+the planned harvest). `global.R` runs the module inits (the data preparation) first, then sets the
+seed with `set.seed(.seed)`, then runs the simulation years from the first harvest on
+(`spades(events = list(.stopBefore = ...))`, then `spades()`). Inits taken from the cache draw no
+random numbers while the same inits computed afresh may, so a seed set before them would make a run
+depend on what happened to be cached.
 
 `experiment.R` needs the five settings that name the output folder in its `runs` table and stops
 before running anything if two rows would write to the same folder. It runs the first row alone (it
@@ -80,7 +102,8 @@ codes are LandR's as the data prep produces them; both are in TSA 40's species l
 
 ## Checking a run
 
-`R/checks.R` reads a run's yearly files in `<output folder>/disturbanceTable/`:
+`R/checks.R` reads a run's yearly files in `<output folder>/disturbanceTable/` and its run
+manifest:
 
 ```r
 source("R/checks.R")
@@ -94,6 +117,12 @@ say was removed. `plannedCells` and `appliedCells` are the numbers of distinct p
 planned and applied rows; for the files of one run, equal counts mean every planned pixel had
 cohorts removed (only the counts are compared, not the pixels). A file without the `year` or
 `pixelIndex` column stops the check.
+
+Both functions read only completed runs: they stop if the folder has no run manifest, if the run did
+not complete (status `running`: interrupted or still running), or if the years of the yearly files
+differ from the manifest's start to end years (files of other years, e.g. left from an earlier
+longer run, or a missing year). An `applied_` file may be missing for a year of the run
+(`appliedCells` is then `NA`).
 
 ## Results (TSA 40, 2025–2035)
 
@@ -112,7 +141,8 @@ the times below exclude the downloads and data preparation of a first run.
 | Planted cohorts survive their first growth year (harvests 2025–2033) | (nothing planted) | yes |
 
 Harvested area is applied cells times 5.76 ha (240 m cells). The harvest planner's choice is
-random and the runs set no seed, so the two runs cut slightly different pixels from 2025 on.
+random and these runs were made before `global.R` set a seed (`.seed`), so the two runs cut
+slightly different pixels from 2025 on.
 
 With `pl70sx30` (planted at age 2 with 10 g/m2, one year after the harvest), checked in the
 yearly `cohortData` snapshots taken after each year's growth:
@@ -123,12 +153,14 @@ yearly `cohortData` snapshots taken after each year's growth:
   `minCohortBiomass` (9).
 - Second year: for the 2025–2032 harvests, both cohorts were still there one year later, at age 4
   (minimum 19 g/m2, median 22 g/m2).
-- 2035 is `Biomass_core`'s 10-year succession step, whose age reclassification merges the youngest
-  cohorts (with that year's natural establishment) into one age class. So for the 2033 and 2034
-  harvests the 2035 snapshot shows only that lodgepole pine and white spruce are present in every
-  harvested pixel; it cannot single out the planted cohorts. The replant event
-took 1.4 s over the 11 years (0.1–0.2 s in a planting year), against about 6 s a year for the
-harvest planner and 1 s for the apply step.
+- 2035 is `Biomass_core`'s 10-year succession step. Its age reclassification merges the young
+  cohorts of a species into one age class; natural establishment can add separate age-1 cohorts of
+  the same species. So for the 2033 and 2034 harvests the 2035 snapshot shows only that lodgepole
+  pine and white spruce are present in every harvested pixel; it cannot single out the planted
+  cohorts.
+
+The replant event took 1.4 s over the 11 years (0.1–0.2 s in a planting year), against about 6 s a
+year for the harvest planner and 1 s for the apply step.
 
 ## Modules
 
@@ -153,9 +185,14 @@ Modules are git submodules in `modules/`, each pinned to a commit (`useGit = "su
 
 Package: `AllenLarocque/disturbanceTable` (the shared disturbance table format).
 
-`global.R` sets the module init order (`loadOrder`): the apply and replant modules both expect and
-create `cohortData` and `pixelGroupMap`, and with those cycles the automatic order would run
-`Biomass_yieldTables`' init before `Biomass_borealDataPrep` has made `cohortData`.
+`global.R` sets the module init order (`loadOrder`). The apply and replant modules both expect and
+create `cohortData` and `pixelGroupMap`, and the planner reads `cohortData` and writes
+`disturbanceTable`, which the apply module reads. These make dependency cycles that run through
+`Biomass_yieldTables`, `thlbBC` and `harvestConstraintsBC`; SpaDES removes the edges on such cycles,
+and the automatic order then runs `Biomass_yieldTables`' init (and the planner's) before
+`Biomass_borealDataPrep` has made `cohortData`. The two modules' own `loadOrder` metadata (init after
+`Biomass_borealDataPrep` and `Biomass_core`) places them correctly but cannot order the other modules,
+so the explicit order stays.
 
 **Do not add `LandRCBM_partialDisturbance`.** It removes harvested biomass and replants too, so with
 it the harvest would be removed twice.
@@ -170,8 +207,9 @@ it the harvest would be removed twice.
 
 `tests/testthat/test-eventOrder.R` runs the project with `.endYear = 2026`, so with harvest and
 growth in 2025 and 2026. It checks that in each of those years harvest, apply, replant and growth all
-run, in that order, that replant's priority is below 5 (`Biomass_core`'s `Dispersal`), and that
-`LandRCBM_partialDisturbance` is not in the run. Its outputs and log go to a temporary folder, not
+run, in that order, that replant's priority is below 5 (`Biomass_core`'s `Dispersal`), that
+`LandRCBM_partialDisturbance` is not in the run, and that the run manifest records a completed run.
+Its outputs and log go to a temporary folder, not
 `outputs/`. It is long (the first run installs packages and downloads data). It needs testthat,
 which is not in the project library; `--no-init-file` keeps the project's `.Rprofile` from replacing
 the library path that has it (the run itself still uses the project library):
@@ -186,6 +224,16 @@ simulation of `disturbanceApply_LandR` for 2025 and 2026 (`tests/testthat/fixtur
 
 ```sh
 Rscript --no-init-file -e 'testthat::test_file("tests/testthat/test-checks.R")'
+```
+
+`tests/testthat/test-checks.R` also tests the run manifest functions (`prepareRunFolder()`,
+`writeRunManifest()`, `completeRunManifest()`) and the refusal of a shorter rerun's leftover years
+and of an interrupted run. `tests/testthat/test-launcherSetup.R` (quick) checks the project library
+path. `tests/testthat/test-seed.R` (long: two runs of the project with `.endYear = 2025`) checks that
+two runs with the same seed plan the same harvest:
+
+```sh
+Rscript --no-init-file -e 'testthat::test_file("tests/testthat/test-seed.R")'
 ```
 
 ## Licence

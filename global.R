@@ -8,19 +8,24 @@
 ## The settings are the `defaultDots` below. To change one for a run, define it before sourcing
 ## this file, e.g.  .unit <- "TSA24"; source("global.R"). experiment.R does that for many runs.
 ## `outputRoot` (default "outputs") is the folder the run's output folder goes under.
+## A run records itself in runManifest.dcf in its output folder and stops if that folder already holds
+## an earlier run's yearly files, unless .overwrite is TRUE (R/checks.R, prepareRunFolder()).
 ##
 ## Do not add LandRCBM_partialDisturbance: it also removes harvested biomass and replants, so the
 ## harvest would be removed twice.
 if (!exists("doRun")) doRun <- TRUE
 if (!exists("outputRoot")) outputRoot <- "outputs"
 
-## Project library first, PE r-universe first in repos (see R/launcherSetup.R)
+## Project library first, PE r-universe first in repos (see R/launcherSetup.R); the run manifest (R/checks.R)
 source("R/launcherSetup.R")
+source("R/checks.R")
+source("R/studyArea.R")
 launcherProjectLibrary()
 launcherRepos()
 
 ## Bootstrap (SpaDES.project vignette pattern): the only manual install is SpaDES.project itself,
-## from r-universe; setupProject() below installs everything else.
+## from r-universe, the one exception to "packages only through setupProject()" (it is what provides
+## setupProject()); setupProject() below installs everything else.
 minSpaDESproject <- "1.2.0.9048"
 installedSP <- tryCatch(as.character(utils::packageDescription("SpaDES.project", fields = "Version")),
                         warning = function(w) NA_character_, error = function(e) NA_character_)
@@ -41,6 +46,8 @@ out <- SpaDES.project::setupProject(
   .thlbAge = .thlbAge,
   .prescription = .prescription,
   .rep = .rep,
+  .seed = .seed,
+  .overwrite = .overwrite,
   defaultDots = list(.unit = "TSA40",               # a BC Timber Supply Area or Tree Farm Licence, e.g. "TSA24", "TFL48"
                      .harvestType = "clearcut",     # or "partial" (dominant species only)
                      .rotationAge = 100,            # Hanzlik R; NA uses minAgesToHarvest
@@ -48,7 +55,9 @@ out <- SpaDES.project::setupProject(
                      .bcLevel = "ZONE",             # BEC level for ecoregions: "ZONE" or "SUBZONE"
                      .thlbAge = 160L,               # age at which a stand must reach 6000 g/m2 to be loggable
                      .prescription = NA_character_, # regenPrescriptions row for harvested pixels; NA = "natural"
-                     .rep = 1L),                    # replicate number (output folder only)
+                     .rep = 1L,                     # replicate number (output folder only)
+                     .seed = 1L,                    # random seed of the simulation years (see the end of this file)
+                     .overwrite = FALSE),           # TRUE: delete an earlier run's yearly files and manifest first
   ## Each run has its own output folder: <outputRoot>/<unit>/<harvestType>_R<rotationAge>/<prescription
   ## or "natural">/rep<rep>; each unit its own scratch folder, so units can run at once
   paths = list(outputPath = runOutputPath(.unit, .harvestType, .rotationAge, .prescription, .rep,
@@ -89,8 +98,9 @@ out <- SpaDES.project::setupProject(
                                  harvestPrescription = .prescription),
     disturbanceApply_LandR = list(checkMassBalance = TRUE)    # massBalance_<year>.csv next to planned/applied
   ),
-  ## objects; each may use the ones above it. The area, in longitude/latitude:
-  .area = timberSupply::bcManagementUnit(.unit, crs = "EPSG:4326"),
+  ## objects; each may use the ones above it. The area, in longitude/latitude: the management unit from
+  ## the BC Data Catalogue, downloaded once through prepInputs() (R/studyArea.R)
+  .area = bcManagementUnitArea(.unit, destinationPath = paths$inputPath),
   ## the model grid: SCANFI 2020 land cover, kept in SCANFI's projection, aggregated 30 m -> 240 m
   rasterToMatch = reproducible::Cache(LandR::prepInputs_SCANFI_LCC_FAO(year = 2020, destinationPath = paths$inputPath,
                                                                        cropTo = .area, maskTo = .area, projectTo = NA)) |>
@@ -111,15 +121,34 @@ out <- SpaDES.project::setupProject(
 )
 
 ## Module init order, as in a run without the apply and replant modules. Both of them expect and
-## create cohortData and pixelGroupMap; with those dependency cycles the automatic order ran
-## Biomass_yieldTables' init before Biomass_borealDataPrep had made cohortData. Modules not listed
-## here (if any are added) init after these.
+## create cohortData and pixelGroupMap, and the planner reads cohortData and writes disturbanceTable;
+## SpaDES removes the dependency edges on the resulting cycles (through Biomass_yieldTables, thlbBC and
+## harvestConstraintsBC), and the automatic order ran Biomass_yieldTables' init before
+## Biomass_borealDataPrep had made cohortData. The two modules' loadOrder metadata places them after
+## Biomass_borealDataPrep and Biomass_core but cannot order the other modules, so this stays. Modules
+## not listed here (if any are added) init after these.
 initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData", "Biomass_borealDataPrep",
                "Biomass_speciesParameters", "Biomass_core", "Biomass_yieldTables", "thlbBC",
                "harvestConstraintsBC", "simpleHarvestPlanning", "disturbanceApply_LandR", "regenerate_LandR")
 out$loadOrder <- union(intersect(initOrder, unlist(out$modules)), unlist(out$modules))
 
 if (isTRUE(doRun)) {
-  sim <- SpaDES.core::simInitAndSpades2(out)
+  ## Run manifest (R/checks.R): refuse a folder with an earlier run's yearly files (unless .overwrite),
+  ## record the run as "running", and as "completed" once it has finished; the checks read only
+  ## completed runs, so years of two runs are never mixed.
+  ## (the settings as setupProject() resolved them, defaults included, are the dot elements of `out`)
+  prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
+  settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".prescription",
+                    ".rep", ".seed")
+  writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
+                   settings = stats::setNames(out[settingNames], sub("^\\.", "", settingNames)))
+  ## The seed is set after the module inits and before the first harvest: inits taken from the cache
+  ## draw no random numbers and the same inits computed afresh may, so a seed set earlier would make
+  ## a run depend on what was cached. The same settings and seed give the same simulation years.
+  sim <- SpaDES.core::simInit2(out)
+  sim <- SpaDES.core::spades(sim, events = list(.stopBefore = list(simpleHarvestPlanning = "harvest")))
+  set.seed(out$.seed)
+  sim <- SpaDES.core::spades(sim)
+  completeRunManifest(out$paths$outputPath)
   message(runFinishedMarker)
 }

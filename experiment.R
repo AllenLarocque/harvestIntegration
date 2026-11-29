@@ -1,6 +1,8 @@
 ## Runs global.R once per row of `runs`, each in its own R session (as `Rscript global.R` would be),
 ## and writes one log per run in logs/. Each column is one of global.R's `defaultDots` (.unit,
-## .harvestType, .rotationAge, .endYear, .bcLevel, .thlbAge, .prescription, .rep). The five that name
+## .harvestType, .rotationAge, .endYear, .bcLevel, .thlbAge, .prescription, .rep, .seed, .overwrite).
+## A run stops if its output folder already holds an earlier run's yearly files, unless .overwrite is
+## TRUE. Replicates with different .seed values need different .rep values too. The five that name
 ## the output folder (.unit, .harvestType, .rotationAge, .prescription, .rep) are required; any other
 ## setting left out keeps global.R's default. Rows that would write to the same output folder are
 ## refused before anything runs.

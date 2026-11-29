@@ -4,10 +4,11 @@
 ## Puts setupProject()'s default project library (as in SpaDES.project:::.libPathDefault()) first on
 ## the library path, so anything installed before setupProject() has set up the library (global.R's
 ## bootstrap of SpaDES.project) goes there too, not into a site library that may be read-only.
-## After the first run, the .Rprofile that setupProject() writes does this.
-launcherProjectLibrary <- function() {
+## After the first run, the .Rprofile that setupProject() writes does this. `name` must be the `name`
+## given to setupProject() in global.R (not the checkout folder's name, which can differ).
+launcherProjectLibrary <- function(name = "harvestIntegration") {
   if (!file.exists(".Rprofile")) {
-    projLib <- file.path(tools::R_user_dir(basename(getwd()), which = "data"), "packages",
+    projLib <- file.path(tools::R_user_dir(name, which = "data"), "packages",
                          R.version$platform, substr(getRversion(), 1, 3))
     dir.create(projLib, recursive = TRUE, showWarnings = FALSE)
     .libPaths(c(projLib, .libPaths()))
