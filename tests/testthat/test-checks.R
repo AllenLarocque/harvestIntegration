@@ -397,15 +397,17 @@ test_that("checkZoneShares() measures each maxShareBelowAge zone after each year
   expect_identical(zs$zoneLayer, c("vqoM", "vqoR", "vqoM", "vqoR"))  # no row for the noHarvest zone
   expect_equal(zs$maxShare, c(0.25, 0.03, 0.25, 0.03))
   ## 2025, vqoM: pixels 1-7 in the model (8 is not forested); young: 1 (age 5) and 2 (cut) -> 2/7,
-  ## over 0.25 x 7 = 1.75 ha by 0.25 ha, within one cell. The partial cut on 3 leaves it old.
+  ## over 0.25 x 7 = 1.75 ha by 0.25 ha (not ok, within one cell). The partial cut on 3 leaves it old.
   ## 2026, vqoM: 1 (age 6), 2 (cut in 2025, no cohorts: age 1, still in the zone), 4 (cut) -> 3/7,
-  ## over the limit by 1.25 ha, more than one cell. vqoR: 0 young in 2025; 1 of 4 in 2026, within
-  ## one cell of 0.12 ha.
+  ## over the limit by 1.25 ha, more than one cell. vqoR: 0 young in 2025; 1 of 4 in 2026, over
+  ## 0.12 ha by 0.88 ha (not ok, within one cell).
   expect_equal(zs$zoneArea_ha, c(7, 4, 7, 4), tolerance = 1e-6)
   expect_equal(zs$youngArea_ha, c(2, 0, 3, 1), tolerance = 1e-6)
   expect_equal(zs$youngShare, c(2 / 7, 0, 3 / 7, 1 / 4), tolerance = 1e-6)
   expect_equal(zs$excess_ha, c(0.25, -0.12, 1.25, 0.88), tolerance = 1e-6)
-  expect_identical(zs$ok, c(TRUE, TRUE, FALSE, TRUE))
+  ## ok: within the cap; withinOneCell: at most one cell (1 ha) over it
+  expect_identical(zs$ok, c(FALSE, TRUE, FALSE, FALSE))
+  expect_identical(zs$withinOneCell, c(TRUE, TRUE, FALSE, TRUE))
   expect_equal(zs$cutArea_ha, c(1, 0, 1, 1), tolerance = 1e-6)
 })
 
@@ -435,4 +437,52 @@ test_that("checkZoneShares(): no maxShareBelowAge rule gives no rows; a missing 
   dir <- zoneSharesRun()
   setManifest(dir, status = "running")
   expect_error(checkZoneShares(dir), "did not complete")
+})
+
+test_that("checkZoneShares(): a cleared pixel stops being young at belowAge; back in the inventory, its age wins", {
+  ## belowAge 1 in vqoM: pixel 2, cleared in 2025 and still without cohorts, is 1 year old in 2026,
+  ## so not young; pixel 1 (age 6) is not young either; only pixel 4 (cleared in 2026) is
+  dir <- zoneSharesRun()
+  rules <- data.table::fread(file.path(dir, "harvestConstraintRules.csv"))
+  rules[zoneLayer == "vqoM", belowAge := 1]
+  data.table::fwrite(rules, file.path(dir, "harvestConstraintRules.csv"))
+  zs <- checkZoneShares(dir)[zoneLayer == "vqoM"]
+  expect_equal(zs$youngArea_ha, c(1, 1), tolerance = 1e-6)  # 2025: pixel 2 (age 0); 2026: pixel 4
+  expect_equal(zs$zoneArea_ha, c(7, 7), tolerance = 1e-6)   # pixel 2 stays in the zone
+
+  ## pixel 2 back in the 2026 inventory at age 30: its inventory age wins (not young below 20)
+  dir <- zoneSharesRun()
+  inv <- readRDS(file.path(dir, "standInventory_year2026.rds"))
+  inv <- rbind(inv, data.table::data.table(pixelIndex = 2L, standID = 2L, year = 2026L, age = 30,
+                                           leadingSpecies = "Pice_gla"), fill = TRUE)
+  saveRDS(inv, file.path(dir, "standInventory_year2026.rds"))
+  zs <- checkZoneShares(dir)[zoneLayer == "vqoM" & year == 2026L]
+  expect_equal(zs$youngArea_ha, 2, tolerance = 1e-6)        # pixels 1 (age 6) and 4 (cleared)
+  expect_equal(zs$zoneArea_ha, 7, tolerance = 1e-6)
+})
+
+test_that("checkZoneShares(): a run without clearcuts gives no warning and inventory ages only", {
+  dir <- zoneSharesRun()
+  data.table::fwrite(data.table::data.table(year = 2025L, pixelIndex = 3L, type = "partial"),
+                     file.path(dir, "disturbanceTable", "applied_2025.csv"))
+  writeLines("year,pixelIndex,type", file.path(dir, "disturbanceTable", "applied_2026.csv"))
+  expect_no_warning(zs <- checkZoneShares(dir))
+  expect_equal(zs[zoneLayer == "vqoM"]$youngArea_ha, c(1, 1), tolerance = 1e-6)  # pixel 1 only
+  expect_equal(zs[zoneLayer == "vqoM"]$zoneArea_ha, c(7, 6), tolerance = 1e-6)   # 2 not in 2026's inventory
+  expect_true(all(zs$cutArea_ha == 0))
+})
+
+test_that("checkZoneShares() stops on missing applied files and on an inventory of another year", {
+  dir <- zoneSharesRun()
+  file.remove(file.path(dir, "disturbanceTable", "applied_2026.csv"))
+  expect_error(checkZoneShares(dir), "applied_<year>.csv .*years missing: 2026")
+
+  dir <- zoneSharesRun()
+  unlink(file.path(dir, "disturbanceTable"), recursive = TRUE)
+  expect_error(checkZoneShares(dir), "No applied_<year>.csv")
+
+  dir <- zoneSharesRun()
+  file.copy(file.path(dir, "standInventory_year2025.rds"), file.path(dir, "standInventory_year2026.rds"),
+            overwrite = TRUE)
+  expect_error(checkZoneShares(dir), "standInventory_year2026.rds holds the inventory of year\\(s\\) 2025")
 })

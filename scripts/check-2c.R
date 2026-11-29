@@ -52,11 +52,13 @@ print(checkNoHarvestZones(W))
 
 cat("\n== Run W: zone shares (checkZoneShares) ==\n")
 zs <- checkZoneShares(W)
-print(zs[, list(year, zoneLayer, youngShare = round(youngShare, 4), maxShare, ok,
+print(zs[, list(year, zoneLayer, youngShare = round(youngShare, 4), maxShare, ok, withinOneCell,
                 zoneArea_ha = round(zoneArea_ha), youngArea_ha = round(youngArea_ha, 1),
                 excess_ha = round(excess_ha, 1), cutArea_ha = round(cutArea_ha, 1))])
 fwrite(zs, file.path(root, "check-2c-ws3", "zoneShares.csv"))
-cat("rows not ok:", sum(!zs$ok), "of", nrow(zs), "\n")
+cat("rows ok:", sum(zs$ok), "of", nrow(zs), "; not ok but within one cell:", sum(!zs$ok & zs$withinOneCell),
+    "; over by more than one cell:", sum(!zs$withinOneCell), "\n")
+if (any(!zs$ok)) print(zs[ok == FALSE, list(year, zoneLayer, youngShare, maxShare, excess_ha, withinOneCell)])
 
 ## ws3's planned volume per period (m3, from its own yield curves and areas)
 for (f in list.files(W, "^ws3HarvestSchedule_year[0-9]+\\.rds$", full.names = TRUE)) {

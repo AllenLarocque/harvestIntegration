@@ -54,6 +54,19 @@ plannerFirstEvent <- function(planner) {
          ws3 = list(biomass_ws3Harvest = "ws3Plan"))
 }
 
+## Stops unless the Python ws3 that reticulate imports is version `version` (global.R declares
+## ws3==1.0.5 with py_require(), but reticulate can bind an existing environment holding another
+## version; biomass_ws3Harvest relies on 1.0.5's internals)
+checkWs3Version <- function(version = "1.0.5") {
+  v <- tryCatch(as.character(reticulate::import("ws3")$`__version__`),
+                error = function(e) paste0("<cannot import ws3: ", conditionMessage(e), ">"))
+  if (!identical(v, version))
+    stop("Python ws3 ", version, " is required (biomass_ws3Harvest relies on its internals), but ",
+         "reticulate found ", v, " in ", reticulate::py_config()$python, ". Install ws3==", version,
+         " in that environment or point reticulate at one that has it.", call. = FALSE)
+  invisible(v)
+}
+
 checkPlanner <- function(planner) {
   if (length(planner) != 1L || is.na(planner) || !planner %in% c("simple", "ws3"))
     stop('.planner must be "simple" or "ws3", got ', deparse(planner), call. = FALSE)

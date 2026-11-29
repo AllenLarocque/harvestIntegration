@@ -20,15 +20,19 @@
 ## harvest would be removed twice.
 if (!exists("doRun")) doRun <- TRUE
 if (!exists("outputRoot")) outputRoot <- "outputs"
-## The harvest planner: "simple" (simpleHarvestPlanning) or "ws3" (biomass_ws3Harvest with
-## biomass_yieldTablesWS3). Set here rather than in `defaultDots` because the module list, packages,
-## parameters and outputs below depend on it, and not all of setupProject()'s arguments see the dots.
-if (!exists(".planner")) .planner <- "simple"
 
 ## Project library first, PE r-universe first in repos (see R/launcherSetup.R); the run manifest (R/checks.R)
 source("R/launcherSetup.R")
 source("R/checks.R")
 source("R/studyArea.R")
+
+## The harvest planner: "simple" (simpleHarvestPlanning) or "ws3" (biomass_ws3Harvest with
+## biomass_yieldTablesWS3). Set here rather than in `defaultDots` because the module list, packages,
+## parameters and outputs below depend on it, and not all of setupProject()'s arguments see the dots.
+if (!exists(".planner")) .planner <- "simple"
+checkPlanner(.planner)
+startYear <- 2025      # the first simulated year; also ws3's period 0
+ws3PeriodLength <- 10L # years per ws3 planning period, and between its plans (ws3 planner only)
 launcherProjectLibrary()
 launcherRepos()
 
@@ -94,7 +98,7 @@ out <- SpaDES.project::setupProject(
               , "AllenLarocque/disturbanceApply_LandR@49141c682d32d673a8f9ba4b44020a280e08b328"   # apply: removes the planned biomass
               , "AllenLarocque/regenerate_LandR@70ed8c480399ff69a7992ee31e9ffb6fa5516755"         # replant: regenPrescriptions
               , plannerModules(.planner)),                                                        # plan (R/launcherSetup.R)
-  times = list(start = 2025, end = .endYear),
+  times = list(start = startYear, end = .endYear),
   ## the project's own library; module reqdPkgs are added by setupProject
   packages = c("AllenLarocque/disturbanceTable@a38702bde0351b4797d037264fa85957de2a4647" # the disturbance table the chain shares
                , "AllenLarocque/integrationSchemas@36550efbcc55660da17089c56a44509da4b50535 (>= 0.2.0)" # inventory, THLB, constraints schemas
@@ -108,7 +112,7 @@ out <- SpaDES.project::setupProject(
     .globals = c(list(.studyAreaName = .unit, .plots = NA,
                       .useCache = c(".inputObjects", "init")),
                  ## the ws3 planning period, read by biomass_yieldTablesWS3 and biomass_ws3Harvest
-                 if (.planner == "ws3") list(ws3PeriodLength = 10L)),
+                 if (.planner == "ws3") list(ws3PeriodLength = ws3PeriodLength)),
     Biomass_speciesParameters = list(.plots = "png", standAgesForFitting = c(0, 100),
                                      balanceGrowth = TRUE), # lets spruce, fir and pine grow side by side
     localEcozones = list(bcLevel = .bcLevel),
@@ -125,7 +129,7 @@ out <- SpaDES.project::setupProject(
     ## the yield-curve lookup tables loaded into the session)
     biomass_yieldTablesWS3 = list(.useCache = FALSE),
     biomass_ws3Harvest = list(.useCache = FALSE,
-                              ws3BaseYear = 2025L,          # the start year: ws3's period 0
+                              ws3BaseYear = as.integer(startYear), # ws3's period 0
                               writeDisturbanceTable = TRUE, # each year's slice of the plan becomes planned rows
                               applyHarvest = FALSE,         # disturbanceApply_LandR applies them
                               harvestPrescription = .prescription,
@@ -161,7 +165,7 @@ out <- SpaDES.project::setupProject(
     data.frame(objectName = "standInventory", saveTime = times$start:.endYear,
                fun = "saveRDS", package = "base"),
     if (.planner == "ws3")  # ws3's plan of each period (its planned volume per period)
-      data.frame(objectName = "ws3HarvestSchedule", saveTime = seq(times$start, .endYear, by = 10),
+      data.frame(objectName = "ws3HarvestSchedule", saveTime = seq(times$start, .endYear, by = ws3PeriodLength),
                  fun = "saveRDS", package = "base"),
     if (.planner == "simple")  # simpleHarvestPlanning's
       data.frame(objectName = "cumulativeHarvestMap", saveTime = times$start:.endYear,
@@ -171,7 +175,8 @@ out <- SpaDES.project::setupProject(
 out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules))]
 
 ## ws3 runs in Python, through reticulate: declare its pinned version before Python starts (the
-## module inits import it). reticulate then binds an environment that satisfies it, or builds one.
+## module inits import it). reticulate may still bind an existing environment that holds another
+## version, so the version is checked after the inits (checkWs3Version()).
 ## PYTHONHASHSEED fixes Python's string hashing (and so the iteration order of its sets) for the
 ## session; it is read when Python starts. The random generators are seeded with .seed below.
 if (out$.planner == "ws3") {
@@ -208,6 +213,8 @@ if (isTRUE(doRun)) {
   ## draw no random numbers and the same inits computed afresh may, so a seed set earlier would make
   ## a run depend on what was cached. The same settings and seed give the same simulation years.
   sim <- SpaDES.core::simInit2(out)
+  ## the inits imported Python's ws3: stop unless it is the version declared above (R/launcherSetup.R)
+  if (out$.planner == "ws3") checkWs3Version()
   ## (the planner's first simulation-year event: simpleHarvestPlanning's harvest, or ws3's plan)
   sim <- SpaDES.core::spades(sim, events = list(.stopBefore = plannerFirstEvent(out$.planner)))
   ## the THLB must come from the official THLB of every unit (R/checks.R)

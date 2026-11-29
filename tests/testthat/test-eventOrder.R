@@ -38,17 +38,22 @@ runEventOrder <- function(settings = "") {
   readRDS(res)
 }
 
-## TRUE when Python's ws3 1.0.5 can be imported through reticulate (as global.R declares it), checked
-## in a separate R session so that this one does not start Python
-ws3Importable <- function() {
-  if (!requireNamespace("reticulate", quietly = TRUE)) return(FALSE)
+## Why Python's ws3 1.0.5 cannot be imported through reticulate (as global.R declares it), or "" when
+## it can; checked in a separate R session so that this one does not start Python
+ws3Unavailable <- function() {
+  if (!requireNamespace("reticulate", quietly = TRUE))
+    return("the R package reticulate is not on this library path")
   ## the child inherits this session's library path (R_LIBS)
   code <- paste0('reticulate::py_require(c("ws3==1.0.5", "pulp")); ',
-                 'v <- tryCatch(reticulate::import("ws3")$`__version__`, error = function(e) ""); ',
-                 'cat("ws3:", v, "\\n")')
+                 'v <- tryCatch(as.character(reticulate::import("ws3")$`__version__`), ',
+                 'error = function(e) paste("import failed:", conditionMessage(e))); ',
+                 'cat("ws3:", gsub("\\n", " ", v), "\\n")')
   out <- suppressWarnings(system2("Rscript", c("--no-init-file", "-e", shQuote(code)),
                                   stdout = TRUE, stderr = FALSE))
-  any(grepl("^ws3: 1\\.0\\.5", out))
+  line <- grep("^ws3: ", out, value = TRUE)
+  if (!length(line)) return("the reticulate check session printed nothing (Python could not start)")
+  v <- sub("^ws3: ", "", trimws(line[1]))
+  if (identical(v, "1.0.5")) "" else paste0("Python ws3 1.0.5 is required; found: ", v)
 }
 
 ## the run manifest of a run (R/checks.R, sourced from the project folder `root`)
@@ -112,7 +117,8 @@ test_that("2025 and 2026: build < harvest < apply < replant < mortalityAndGrowth
 
 
 test_that(".planner = \"ws3\", 2025 and 2026: build < ws3Plan < harvest rows < apply < replant < growth", {
-  skip_if_not(ws3Importable(), "Python ws3 1.0.5 cannot be imported through reticulate")
+  why <- ws3Unavailable()
+  skip_if(nzchar(why), why)
   root <- normalizePath(testthat::test_path("..", ".."))
   out <- runEventOrder('.planner <- "ws3"')
   if (is.null(out)) return(invisible())
