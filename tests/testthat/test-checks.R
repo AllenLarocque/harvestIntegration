@@ -204,6 +204,34 @@ test_that("checkNoHarvestZones() needs the rules; without zones nothing is const
   expect_error(checkNoHarvestZones(tmp), "did not complete")
 })
 
+test_that("checkNoHarvestZones() refuses rules without type or zoneLayer, or a blank noHarvest layer", {
+  rulesFile <- function(tmp) file.path(tmp, "harvestConstraintRules.csv")
+  for (col in c("type", "zoneLayer")) {
+    tmp <- fixtureCopy()
+    rules <- data.table::fread(rulesFile(tmp))
+    data.table::fwrite(rules[, setdiff(names(rules), col), with = FALSE], rulesFile(tmp))
+    expect_error(checkNoHarvestZones(tmp), paste0("harvestConstraintRules.csv.*", col))
+  }
+  tmp <- fixtureCopy()
+  rules <- data.table::fread(rulesFile(tmp), colClasses = c(zoneLayer = "character"))
+  rules[1, zoneLayer := ""]
+  data.table::fwrite(rules, rulesFile(tmp))
+  expect_error(checkNoHarvestZones(tmp), "blank zoneLayer")
+  ## a header-only file with the columns: no rules, nothing constrained
+  tmp <- fixtureCopy()
+  writeLines(readLines(file.path(fixture, "harvestConstraintRules.csv"), n = 1), rulesFile(tmp))
+  expect_identical(checkNoHarvestZones(tmp)$cellsInNoHarvestZones, c(0L, 0L))
+})
+
+test_that("checkNoHarvestZones() stops when a planned pixel is outside the zones grid", {
+  tmp <- fixtureCopy()
+  f <- file.path(tmp, "disturbanceTable", "planned_2025.csv")
+  x <- data.table::fread(f)
+  x <- rbind(x, x[.N][, pixelIndex := 17L])  # the 4 x 4 grid has 16 cells
+  data.table::fwrite(x, f)
+  expect_error(checkNoHarvestZones(tmp), "2025.*outside.*16 cells")
+})
+
 ## ---- Netdown report ----
 
 test_that("netdownReport() compares the official THLB with the run's, by class and by zone", {
@@ -216,27 +244,54 @@ test_that("netdownReport() compares the official THLB with the run's, by class a
   expect_s3_class(nd, "data.table")
   expect_identical(names(nd), c("section", "item", "rule", "officialArea_ha", "officialThlbArea_ha",
                                 "thresholdKeeps_ha", "gridArea_ha", "runThlbArea_ha",
-                                "forestedArea_ha", "outsideThlb_ha"))
-  expect_identical(nd$section, c("total", rep("thlbFactClass", 4), rep("zone", 2)))
-  expect_identical(nd$item, c("THLB", "0", "(0, 0.5)", "[0.5, 1)", "1", "protected", "uwr"))
+                                "forestedArea_ha", "outsideThlb_ha", "note"))
+  expect_identical(nd$section, c("total", rep("thlbFactClass", 5), rep("zone", 2)))
+  expect_identical(nd$item, c("THLB", "0", "(0, 0.5)", "[0.5, 1)", "1", "no polygon", "protected", "uwr"))
   ## official: 4 ha per row, THLB 4 x thlb_fact; the 0.5 threshold keeps the two top rows whole
-  expect_equal(nd$officialArea_ha, c(16, 4, 4, 4, 4, NA, NA))
-  expect_equal(nd$officialThlbArea_ha, c(7.2, 0, 1.2, 2, 4, NA, NA))
-  expect_equal(nd$thresholdKeeps_ha, c(8, 0, 0, 4, 4, NA, NA))
-  ## the run's THLB (pixels 1-6): the top row and two cells of the second
-  expect_equal(nd$gridArea_ha, c(16, 4, 4, 4, 4, 4, 4))
-  expect_equal(nd$runThlbArea_ha, c(6, 0, 0, 2, 4, 0, 3))
+  expect_equal(nd$officialArea_ha, c(16, 4, 4, 4, 4, NA, NA, NA))
+  expect_equal(nd$officialThlbArea_ha, c(7.2, 0, 1.2, 2, 4, NA, NA, NA))
+  expect_equal(nd$thresholdKeeps_ha, c(8, 0, 0, 4, 4, NA, NA, NA))
+  ## the run's THLB (pixels 1-6): the top row and two cells of the second; every cell has a polygon
+  expect_equal(nd$gridArea_ha, c(16, 4, 4, 4, 4, 0, 4, 4))
+  expect_equal(nd$runThlbArea_ha, c(6, 0, 0, 2, 4, 0, 0, 3))
   ## zones: forested = pixels 1-14; outside the THLB = zone cells not in it
-  expect_identical(nd$rule, c(NA, NA, NA, NA, NA, "noHarvest", "minAge"))
-  expect_equal(nd$forestedArea_ha, c(NA, NA, NA, NA, NA, 2, 4))
-  expect_equal(nd$outsideThlb_ha, c(NA, NA, NA, NA, NA, 4, 1))
+  expect_identical(nd$rule, c(NA, NA, NA, NA, NA, NA, "noHarvest", "minAge"))
+  expect_equal(nd$forestedArea_ha, c(NA, NA, NA, NA, NA, NA, 2, 4))
+  expect_equal(nd$outsideThlb_ha, c(NA, NA, NA, NA, NA, NA, 4, 1))
+  expect_true(all(is.na(nd$note)))
+})
+
+test_that("netdownReport() drops polygons with NA attributes (noted), counts THLB outside polygons", {
+  thlb <- terra::rast(file.path(fixture, "netdown", "thlb.tif"))
+  official <- terra::vect(file.path(fixture, "netdown", "official.gpkg"))
+  official$thlb_fact[1] <- NA   # the top row: its cells are now in no (kept) polygon
+  gpkg <- file.path(tempfile("netdown_"), "official.gpkg")
+  dir.create(dirname(gpkg))
+  terra::writeVector(official, gpkg)
+  expect_message(nd <- netdownReport(thlb, list(zones = NULL, rules = NULL), officialGdb = gpkg),
+                 "1 polygon\\(s\\) with NA")
+  expect_match(nd$note[1], "1 polygon\\(s\\) with NA thlb_fact, area_ha or thlb_area_ha dropped")
+  expect_equal(nd$officialArea_ha[1], 12)
+  expect_equal(nd$runThlbArea_ha[nd$item == "no polygon"], 4)
+  expect_equal(nd$gridArea_ha[nd$item == "no polygon"], 4)
+  expect_equal(nd$runThlbArea_ha[1], 6)  # the whole THLB, in a polygon or not
+})
+
+test_that("netdownReport() refuses zones on another grid than the THLB", {
+  thlb <- terra::rast(file.path(fixture, "netdown", "thlb.tif"))
+  zones <- terra::rast(file.path(fixture, "harvestConstraintZones.tif"))
+  rules <- data.table::fread(file.path(fixture, "harvestConstraintRules.csv"))
+  other <- terra::extend(zones, 1)
+  expect_error(netdownReport(thlb, list(zones = other, rules = rules),
+                             officialGdb = file.path(fixture, "netdown", "official.gpkg")),
+               "zones.*grid")
 })
 
 test_that("netdownReport() without forested pixels or zones", {
   thlb <- terra::rast(file.path(fixture, "netdown", "thlb.tif"))
   nd <- netdownReport(thlb, list(zones = NULL, rules = NULL),
                       officialGdb = file.path(fixture, "netdown", "official.gpkg"))
-  expect_identical(nd$section, c("total", rep("thlbFactClass", 4)))
+  expect_identical(nd$section, c("total", rep("thlbFactClass", 5)))
   expect_error(netdownReport(thlb, list(zones = NULL, rules = NULL),
                              officialGdb = file.path(tempdir(), "none.gdb")), "none.gdb")
 })

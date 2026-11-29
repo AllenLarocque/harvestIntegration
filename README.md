@@ -138,14 +138,19 @@ checkNoHarvestZones("outputs/TSA40/clearcut_R100/natural/rep1")   # year, planne
 ```
 
 `checkNoHarvestZones()` reads the run's `harvestConstraintZones.tif` and `harvestConstraintRules.csv`
-and stops if any planned pixel is in a zone with a `noHarvest` rule (naming the years and zones).
+and stops if any planned pixel is in a zone with a `noHarvest` rule (naming the years and zones). It
+also stops if the rules file has no `zoneLayer` or `type` column, if a `noHarvest` rule has a blank
+`zoneLayer`, or if a planned `pixelIndex` is outside the zones' grid; a rules file with the header
+only (no zones) is accepted.
 
 `netdownReport(thlb, harvestConstraints, officialGdb, forestedPixels)` measures how the run's THLB
 relates to the official THLB geodatabase (passed as a path) and to the constraint zones: the official
 THLB area against the run's; the area by official `thlb_fact` class (0, (0, 0.5), [0.5, 1), 1) and
 how much of each a 0.5 threshold keeps; and for each zone its area, its forested area (the pixels
 given in `forestedPixels`, e.g. `sim$standInventory$pixelIndex`) and the part already outside the
-THLB (relaxing the zone there would free nothing). It changes nothing in a run.
+THLB (relaxing the zone there would free nothing); and the run's THLB cells in no official polygon.
+Polygons with NA `thlb_fact`, `area_ha` or `thlb_area_ha` are dropped, with a message and a note on the
+total row. It stops if the zones are not on the THLB's grid. It changes nothing in a run.
 
 `relDiff` is `|deltaB - removedB_total| / removedB_total` (or `|deltaB|` in a year with nothing
 removed): the change in pixel biomass over the harvested pixels against the biomass the applied rows
@@ -154,7 +159,8 @@ planned and applied rows; for the files of one run, equal counts mean every plan
 cohorts removed (only the counts are compared, not the pixels). A file without the `year` or
 `pixelIndex` column stops the check.
 
-Both functions read only completed runs: they stop if the folder has no run manifest, if the run did
+The three functions `readMassBalance()`, `checkPlannedVsApplied()` and `checkNoHarvestZones()` read
+only completed runs: they stop if the folder has no run manifest, if the run did
 not complete (status `running`: interrupted or still running), or if the years of the yearly files
 differ from the manifest's start to end years (files of other years, e.g. left from an earlier
 longer run, or a missing year). An `applied_` file may be missing for a year of the run
@@ -223,12 +229,17 @@ same rows as that re-run in every year; its THLB and its rotation-age map are id
 | Wall time, peak memory | 11 min, 18.2 GB | 10 min, 12.6 GB | 11 min, 13.2 GB |
 
 - `thlbReport.csv`, TSA 40, run B: official THLB in the study area 1 083 782 ha, rasterised
-  1 033 378 ha, binary 1 033 384 ha (within one 5.76 ha cell of the rasterised area), cutoff
-  fraction 0.512. With `"threshold"` (run A) the binary area is 1 052 444 ha.
-- Leading species: of the 142 640 THLB pixels aged 50 or more at the end of run B, one has a
-  different leading species under the planner's own rule (largest single cohort) than under the
-  inventory's (largest summed biomass). In another 771 the planner's rule is a tie that it breaks at
-  random, and the inventory's species is one of the tied ones.
+  1 033 378 ha, binary 1 033 384 ha, cutoff fraction 0.512. The binary area is 6.08 ha (1.06 cells)
+  above the rasterised area: rounding N = round(sum of fractions) adds 0.06 cell, and one cell
+  more comes from ties: 71 cells have exactly the cutoff fraction, 70 of them are needed to reach
+  N and all 71 are marked (`scripts/thlbTies.R`). `thlbReport.csv` does not report that tie
+  overshoot yet. With `"threshold"` (run A) the binary area is 1 052 444 ha.
+- Leading species, measured once, on the state at the end of run B (2035), not in each year: of
+  the 142 640 THLB pixels aged 50 or more, one pixel has a single largest cohort whose species is
+  not the species with the largest summed biomass (the inventory's rule). In another 771 pixels
+  (0.5%) the largest cohort is a tie between species, which the planner breaks at random; the
+  inventory's species is always one of the tied species, so the two rules may or may not agree
+  there depending on the draw.
 - Deferrals (run C): the deferral zone covers 57 917 ha, of which 26 870 ha (46%) is in the THLB, which
   is 2.6% of the THLB; 25 442 ha of it is in no other zone. The harvest fell by 1.8% against run B.
 - The wall times of A, B and C include reading the harvest-constraint layers from the BC Data
@@ -239,6 +250,21 @@ same rows as that re-run in every year; its THLB and its rotation-age map are id
   the catalogue stops a run in that init ("There was an issue sending this WFS request"); run it
   again.
 
+The tables in this section are printed by `scripts/check-2b.R`, which also writes
+`outputs/check-2b-full/netdown.csv`. The runs are repeated with `scripts/runMeasured.sh` (wall time,
+peak memory) and `scripts/saveRunObjects.R` (saves the objects the checks read, after `global.R`);
+the runs above were made with these scripts' working copies:
+
+```sh
+scripts/runMeasured.sh logs/run-2b-A.log '.standInventory <- FALSE; .thlbMethod <- "threshold"; outputRoot <- "outputs/check-2b"; source("global.R"); source("scripts/saveRunObjects.R")'
+scripts/runMeasured.sh logs/run-2b-B.log 'outputRoot <- "outputs/check-2b-full"; source("global.R"); source("scripts/saveRunObjects.R")'
+scripts/runMeasured.sh logs/run-2b-C.log '.includeDeferrals <- TRUE; outputRoot <- "outputs/check-2b-deferrals"; source("global.R"); source("scripts/saveRunObjects.R")'
+Rscript --no-init-file scripts/check-2b.R inputs/THLB/tsa40_thlb.gdb   # needs data.table, terra, sf
+```
+
+The seeded re-run of the previous project (the reference of run A) was made from commit f55dbe7
+with `outputRoot <- "outputs/check-2a-seeded"` and the same two scripts (copied into that checkout).
+
 Netdown (run B, `netdownReport()` with the official TSA 40 geodatabase, whole unit):
 
 | | official area | official THLB | a 0.5 threshold keeps | run THLB |
@@ -248,9 +274,13 @@ Netdown (run B, `netdownReport()` with the official TSA 40 geodatabase, whole un
 | (0, 0.5) | 25 710 ha | 7 360 ha | 0 | 5 604 ha |
 | [0.5, 1) | 978 408 ha | 835 886 ha | 978 408 ha | 771 581 ha |
 | 1 | 243 041 ha | 243 041 ha | 243 041 ha | 203 478 ha |
+| no official polygon at the cell centre | | | | 16 900 ha |
 
-A grid cell takes the class of the polygon at its centre, so cells marked from neighbouring polygons'
-fractions appear in class 0.
+A grid cell takes the class of the polygon at its centre. The 36 040 ha of run THLB in class 0 are
+likely cells marked from the fractions of neighbouring polygons within the 240 m cell (not measured
+cell by cell); the 16 900 ha in no polygon are THLB cells whose centre is in no official polygon
+(the same effect at polygon edges, or the yield-curve rule outside the official coverage). No
+polygon of the TSA 40 geodatabase has NA `thlb_fact`, `area_ha` or `thlb_area_ha`.
 
 | Zone (rule) | area | forested | in the THLB | already outside the THLB |
 |---|---|---|---|---|
