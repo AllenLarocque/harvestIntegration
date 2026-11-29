@@ -176,14 +176,14 @@ out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules
 
 ## ws3 runs in Python, through reticulate: declare its pinned version before Python starts (the
 ## module inits import it). reticulate may still bind an existing environment that holds another
-## version, so the version is checked at once, before the data preparation (checkWs3Version(); this
-## starts Python, which py_require() must precede).
+## version, so a run checks it at once, before the data preparation (checkWs3Version(); this starts
+## Python, which py_require() must precede). Setup only (doRun FALSE) does not start Python.
 ## PYTHONHASHSEED fixes Python's string hashing (and so the iteration order of its sets) for the
 ## session; it is read when Python starts. The random generators are seeded with .seed below.
 if (out$.planner == "ws3") {
   Sys.setenv(PYTHONHASHSEED = "0")
   reticulate::py_require(c(paste0("ws3==", ws3Version), "pulp"))  # ws3Version: R/launcherSetup.R
-  checkWs3Version()
+  if (isTRUE(doRun)) checkWs3Version()  # not in setup-only mode (doRun FALSE): Python stays unstarted
 }
 
 ## Module init order, as in a run without the apply and replant modules. Both of them expect and

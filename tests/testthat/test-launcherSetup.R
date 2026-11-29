@@ -56,3 +56,29 @@ test_that("checkWs3Version() accepts the required ws3 and stops on another versi
               paste("ws3", ws3Version, "not available:", paste(out, collapse = " ")))
   expect_true(any(grepl(paste0("^bad: Python ws3 9.9.9 is required .*found ", ws3Version), out, fixed = FALSE)))
 })
+
+test_that("global.R checks the ws3 version only in a run, not in setup-only mode (doRun FALSE)", {
+  ## the ws3 block of global.R (`if (out$.planner == "ws3") {...}`), evaluated with stubs: `::` returns
+  ## a no-op (so reticulate::py_require() does nothing) and checkWs3Version() records its calls
+  exprs <- parse(testthat::test_path("..", "..", "global.R"), keep.source = FALSE)
+  isWs3Block <- vapply(exprs, function(e) identical(e[[1]], as.name("if")) &&
+                         identical(deparse(e[[2]]), 'out$.planner == "ws3"'), logical(1))
+  expect_identical(sum(isWs3Block), 1L)
+  block <- exprs[[which(isWs3Block)]]
+  oldHash <- Sys.getenv("PYTHONHASHSEED", unset = NA)
+  on.exit(if (is.na(oldHash)) Sys.unsetenv("PYTHONHASHSEED") else Sys.setenv(PYTHONHASHSEED = oldHash),
+          add = TRUE)
+  checks <- function(doRun) {
+    env <- new.env()
+    env$calls <- 0L
+    env$out <- list(.planner = "ws3")
+    env$doRun <- doRun
+    env$ws3Version <- ws3Version
+    env$`::` <- function(pkg, name) function(...) invisible(NULL)
+    env$checkWs3Version <- function(...) env$calls <- env$calls + 1L
+    eval(block, env)
+    env$calls
+  }
+  expect_identical(checks(FALSE), 0L)
+  expect_identical(checks(TRUE), 1L)
+})
