@@ -1,9 +1,10 @@
 #!/bin/bash
 ## Runs `Rscript -e <R code>` from the project folder with its output in <log>, and appends to the
 ## log the exit status, the wall time and the peak resident memory of the Rscript process and its
-## descendants (sampled every 5 s). Usage, from anywhere:
+## descendants (sampled every 5 s), and exits with Rscript's exit status. Usage, from anywhere:
 ##   scripts/runMeasured.sh logs/run-2b-B.log 'outputRoot <- "outputs/check-2b-full"; source("global.R"); source("scripts/saveRunObjects.R")'
 cd "$(dirname "$0")/.." || exit 1
+mkdir -p "$(dirname "$1")" || exit 1
 start=$(date +%s)
 Rscript -e "$2" > "$1" 2>&1 &
 pid=$!
@@ -18,3 +19,4 @@ done
 wait $pid; ec=$?
 end=$(date +%s)
 echo "runMeasured: exit=$ec wall_s=$((end-start)) peakRSS_GB=$(awk -v p=$peak 'BEGIN{printf "%.1f", p/1048576}')" >> "$1"
+exit $ec
