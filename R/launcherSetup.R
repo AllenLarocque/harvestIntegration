@@ -36,6 +36,47 @@ runOutputPath <- function(unit, harvestType, rotationAge, prescription, rep, roo
             ifelse(is.na(prescription), "natural", prescription), paste0("rep", rep))
 }
 
+## The harvest planner's modules, pinned by commit, for the `.planner` setting: "simple" is
+## simpleHarvestPlanning; "ws3" is biomass_ws3Harvest (the ws3 plan, as planned rows) with
+## biomass_yieldTablesWS3 (its yield curves). Stops on any other value.
+plannerModules <- function(planner) {
+  switch(checkPlanner(planner),
+         simple = "AllenLarocque/simpleHarvestPlanning@6fdb49944cdc31a0d50615cfe169f630b519450f",
+         ws3 = c("AllenLarocque/biomass_yieldTablesWS3@9c874a8a8bcad7f6d7a99e162f6218aec1faced5",
+                 "AllenLarocque/biomass_ws3Harvest@ad441cb05f7af8993545bc93c34f801ca2ef98ba"))
+}
+
+## The planner's first event of the simulation years, as spades(events = list(.stopBefore = ))
+## takes it: global.R runs the inits up to it, then sets the seed
+plannerFirstEvent <- function(planner) {
+  switch(checkPlanner(planner),
+         simple = list(simpleHarvestPlanning = "harvest"),
+         ws3 = list(biomass_ws3Harvest = "ws3Plan"))
+}
+
+## The Python ws3 version the ws3 planner requires (biomass_ws3Harvest relies on its internals):
+## global.R declares it with py_require() and checks it with checkWs3Version(); the tests use it too
+ws3Version <- "1.0.5"
+
+## Stops unless the Python ws3 that reticulate imports is version `version` (global.R declares
+## ws3==<ws3Version> with py_require(), but reticulate can bind an existing environment holding
+## another version)
+checkWs3Version <- function(version = ws3Version) {
+  v <- tryCatch(as.character(reticulate::import("ws3")$`__version__`),
+                error = function(e) paste0("<cannot import ws3: ", conditionMessage(e), ">"))
+  if (!identical(v, version))
+    stop("Python ws3 ", version, " is required (biomass_ws3Harvest relies on its internals), but ",
+         "reticulate found ", v, " in ", reticulate::py_config()$python, ". Install ws3==", version,
+         " in that environment or point reticulate at one that has it.", call. = FALSE)
+  invisible(v)
+}
+
+checkPlanner <- function(planner) {
+  if (length(planner) != 1L || is.na(planner) || !planner %in% c("simple", "ws3"))
+    stop('.planner must be "simple" or "ws3", got ', deparse(planner), call. = FALSE)
+  planner
+}
+
 ## Printed by global.R when the simulation has finished; the launchers look for it in the log
 ## (a crash at R shutdown after a finished run can still give a non-zero exit status).
 runFinishedMarker <- "harvestIntegration: simulation finished"

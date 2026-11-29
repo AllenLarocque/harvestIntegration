@@ -34,3 +34,9 @@
 [submodule "modules/standInventory_LandR"]
 	path = modules/standInventory_LandR
 	url = https://github.com/AllenLarocque/standInventory_LandR
+[submodule "modules/biomass_ws3Harvest"]
+	path = modules/biomass_ws3Harvest
+	url = https://github.com/AllenLarocque/biomass_ws3Harvest
+[submodule "modules/biomass_yieldTablesWS3"]
+	path = modules/biomass_yieldTablesWS3
+	url = https://github.com/AllenLarocque/biomass_yieldTablesWS3

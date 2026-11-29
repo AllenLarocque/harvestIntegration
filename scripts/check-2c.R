@@ -1,0 +1,92 @@
+## Checks of the ws3 planner run on TSA 40 (README section "Results: the ws3 planner"), against
+## simpleHarvestPlanning's run B of the shared-inventory runs (scripts/check-2b.R). Prints the
+## tables and writes, in [outputs]/check-2c-ws3/: perYear.csv (planned and applied cells, harvested
+## area and removed biomass per year, both runs) and zoneShares.csv (checkZoneShares() of the ws3
+## run); and zoneShares.csv in [outputs]/check-2c-simple/ (checkZoneShares() of the rerun of run B's
+## settings, which saves the yearly inventory and plans the same rows as run B).
+## Usage, from the project folder (needs data.table and terra on the library path, e.g. a library
+## with testthat as for the tests):
+##   Rscript --no-init-file scripts/check-2c.R [outputs]
+## The run folders (under [outputs], default "outputs"):
+##   check-2c-ws3/   run W: .planner <- "ws3" (scripts/runMeasured.sh, then scripts/saveRunObjects.R)
+##   check-2b-full/  run B: the defaults (simpleHarvestPlanning)
+##   check-2c-simple/ run B's settings rerun on this version (optional; for its zone shares)
+args <- commandArgs(TRUE)
+root <- if (length(args)) args[1] else "outputs"
+suppressPackageStartupMessages(library(data.table))
+source(file.path("R", "checks.R"))
+
+runDir <- function(r) file.path(root, r, "TSA40", "clearcut_R100", "natural", "rep1")
+W <- runDir("check-2c-ws3")
+B <- runDir("check-2b-full")
+cellHa <- cellArea_ha(terra::rast(file.path(W, "harvestConstraintZones.tif")))
+
+## harvested area (true ha) and removed biomass (t) per year, from the applied rows
+perYearOf <- function(d, label) {
+  pa <- checkPlannedVsApplied(d)
+  files <- disturbanceTableFiles(d, "applied")
+  ap <- rbindlist(lapply(files, fread, select = c("year", "pixelIndex", "removedB")))
+  px <- unique(ap[, c("year", "pixelIndex")])
+  area <- px[, list(area_ha = sum(cellHa[pixelIndex])), by = "year"]
+  ## removedB is in g/m2 of the pixel; 1 ha = 1e4 m2; 1 t = 1e6 g
+  bio <- ap[, list(removed_t = sum(removedB * cellHa[pixelIndex] * 1e4) / 1e6), by = "year"]
+  res <- merge(merge(pa, area, by = "year", all.x = TRUE), bio, by = "year", all.x = TRUE)
+  res[is.na(area_ha), `:=`(area_ha = 0, removed_t = 0)]
+  setnames(res, setdiff(names(res), "year"), paste0(label, "_", setdiff(names(res), "year")))
+  res
+}
+perYear <- perYearOf(W, "W")
+if (file.exists(runManifestFile(B))) perYear <- merge(perYear, perYearOf(B, "B"), by = "year", all = TRUE)
+cat("\n== Per year (true ha; removed biomass in t) ==\n")
+print(perYear)
+cat("\nTotals 2025-", max(perYear$year), ": W ", round(sum(perYear$W_area_ha)), " ha, ",
+    round(sum(perYear$W_removed_t)), " t",
+    if ("B_area_ha" %in% names(perYear))
+      paste0("; B ", round(sum(perYear$B_area_ha)), " ha, ", round(sum(perYear$B_removed_t)), " t"),
+    "\n", sep = "")
+fwrite(perYear, file.path(root, "check-2c-ws3", "perYear.csv"))
+
+cat("\n== Run W: planned = applied, mass balance, no-harvest zones ==\n")
+cat("planned = applied cells every year:", all(perYear$W_plannedCells == perYear$W_appliedCells), "\n")
+mb <- readMassBalance(W)
+cat("largest yearly relDiff:", max(mb$relDiff), "\n")
+print(checkNoHarvestZones(W))
+
+cat("\n== Run W: zone shares (checkZoneShares) ==\n")
+zs <- checkZoneShares(W)
+print(zs[, list(year, zoneLayer, youngShare = round(youngShare, 4), maxShare, ok, withinOneCell,
+                zoneArea_ha = round(zoneArea_ha), youngArea_ha = round(youngArea_ha, 1),
+                excess_ha = round(excess_ha, 1), cutArea_ha = round(cutArea_ha, 1))])
+fwrite(zs, file.path(root, "check-2c-ws3", "zoneShares.csv"))
+cat("rows ok:", sum(zs$ok), "of", nrow(zs), "; not ok but within one cell:", sum(!zs$ok & zs$withinOneCell),
+    "; over by more than one cell:", sum(!zs$withinOneCell), "\n")
+if (any(!zs$ok)) print(zs[ok == FALSE, list(year, zoneLayer, youngShare, maxShare, excess_ha, withinOneCell)])
+
+## the same for the simple planner (the rerun of run B's settings)
+S <- runDir("check-2c-simple")
+if (file.exists(runManifestFile(S))) {
+  cat("\n== Rerun of run B (simpleHarvestPlanning): zone shares (checkZoneShares) ==\n")
+  zsS <- checkZoneShares(S)
+  print(zsS[, list(year, zoneLayer, youngShare = round(youngShare, 4), maxShare, ok, withinOneCell,
+                   excess_ha = round(excess_ha, 1), cutArea_ha = round(cutArea_ha, 1))])
+  fwrite(zsS, file.path(root, "check-2c-simple", "zoneShares.csv"))
+  cat("rows ok:", sum(zsS$ok), "of", nrow(zsS), "; not ok but within one cell:",
+      sum(!zsS$ok & zsS$withinOneCell), "; over by more than one cell:", sum(!zsS$withinOneCell), "\n")
+}
+
+## ws3's planned volume per period (m3, from its own yield curves and areas)
+for (f in list.files(W, "^ws3HarvestSchedule_year[0-9]+\\.rds$", full.names = TRUE)) {
+  cat("\n==", basename(f), "(ws3's planned volume per period, m3) ==\n")
+  print(readRDS(f))
+}
+
+## time of each ws3 plan (from the clock times of the events, scripts/saveRunObjects.R)
+cf <- file.path(W, "post", "completed.rds")
+if (file.exists(cf)) {
+  cd <- as.data.table(readRDS(cf))
+  ## ._clockTime: when the event finished; ._prevEventTimeFinish: when the one before it did
+  cd[, dur_s := as.numeric(difftime(`._clockTime`, `._prevEventTimeFinish`, units = "secs"))]
+  cat("\n== Duration of the planner's events (s) ==\n")
+  print(cd[moduleName %in% c("biomass_ws3Harvest", "biomass_yieldTablesWS3"),
+           list(eventTime, moduleName, eventType, dur_s = round(dur_s, 1))])
+}

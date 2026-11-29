@@ -15,6 +15,14 @@ share one disturbance table:
 All three run each year before LandR growth (`Biomass_core`): event priorities harvest 2.5 < apply 3
 < replant 3.5 < `Dispersal` 5 < `mortalityAndGrowth` 6. No fire and no carbon model yet.
 
+The planner can be switched with `.planner` (see [The ws3 planner](#the-ws3-planner)):
+`"simple"` (the default) is `simpleHarvestPlanning`; `"ws3"` is
+[`biomass_ws3Harvest`](https://github.com/AllenLarocque/biomass_ws3Harvest), which plans the harvest
+with the ws3 wood-supply optimiser (Python, through reticulate) from the yield curves of
+[`biomass_yieldTablesWS3`](https://github.com/AllenLarocque/biomass_yieldTablesWS3), and writes each
+year's part of its plan as planned rows of the same `disturbanceTable`. Apply, replant, the shared
+objects and the checks are the same for both.
+
 The planner reads two shared objects that any other planner can read too (their formats are those of
 [`integrationSchemas`](https://github.com/AllenLarocque/integrationSchemas)):
 
@@ -66,6 +74,7 @@ The settings are the `defaultDots` in `global.R`:
 | `.standInventory` | `TRUE` | the planner reads stand age and leading species from `standInventory`; `FALSE` computes them from `cohortData` as before |
 | `.includeDeferrals` | `FALSE` | `TRUE` adds the old-growth priority deferral areas as no-harvest zones (a scenario; not in the base case) |
 | `.prescription` | `NA` | regeneration prescription of harvested pixels (`NA` = `"natural"`) |
+| `.planner` | `"simple"` | harvest planner: `"simple"` (`simpleHarvestPlanning`) or `"ws3"` (`biomass_ws3Harvest` with `biomass_yieldTablesWS3`); set near the top of `global.R`, not in `defaultDots`, because the module list depends on it |
 | `.rep` | `1L` | replicate number (output folder only) |
 | `.seed` | `1L` | random seed of the simulation years, set with `set.seed()` after the module inits |
 | `.overwrite` | `FALSE` | `TRUE` deletes an earlier run's yearly files and run manifest in the output folder first |
@@ -77,7 +86,7 @@ Each run writes to its own folder,
 `outputs/<unit>/<harvestType>_R<rotationAge>/<prescription>/rep<rep>/` (`natural` when
 `.prescription` is `NA`); the yearly planned, applied and mass-balance tables are in its
 `disturbanceTable/` folder. Settings not in the folder name (`.endYear`, `.bcLevel`, `.thlbAge`,
-`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.seed`) do not change it, so runs that differ
+`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.seed`) do not change it, so runs that differ
 only in those need different `.rep` values or a different `outputRoot`.
 
 `harvestConstraints_BC` also writes, in the run's output folder, `harvestConstraintZones.tif` (one
@@ -117,6 +126,49 @@ installs the packages), then the others `nAtOnce` at a time (default 1), writes 
 when its log has `global.R`'s completion line (`harvestIntegration: simulation finished`), not by
 its exit status alone.
 
+### The ws3 planner
+
+With `.planner <- "ws3"`, `global.R` replaces `simpleHarvestPlanning` by `biomass_yieldTablesWS3`
+and `biomass_ws3Harvest` (both pinned; submodules in `modules/`), and declares the Python
+requirement `reticulate::py_require(c("ws3==1.0.5", "pulp"))` before Python starts (the version
+is the one constant `ws3Version` in `R/launcherSetup.R`). reticulate
+does not always honour it: it may bind an existing Python environment (here
+`~/.virtualenvs/r-reticulate`) whatever ws3 version that holds, or build one with uv (the first run
+then needs pypi.org). So right after `py_require()`, before the data preparation, `global.R`
+checks the version ws3 reports (`checkWs3Version()`, `R/launcherSetup.R`) and stops unless it is
+1.0.5.
+`biomass_ws3Harvest` runs with:
+
+| Parameter | Value | |
+|---|---|---|
+| `writeDisturbanceTable`, `applyHarvest` | `TRUE`, `FALSE` | the plan becomes planned rows; `disturbanceApply_LandR` applies them |
+| `useStandInventory` | `TRUE` | stands, ages and leading species from `standInventory` |
+| `useThlb`, `useHarvestConstraints` | `TRUE`, `TRUE` | only THLB cells are operable; the zone rules are ws3 constraints (`noHarvest`, `rotation` and `minAge` as minimum operable ages, `maxShareBelowAge` as an area-share row per zone and period) |
+| `harvestPrescription` | `.prescription` | as for `simpleHarvestPlanning` |
+| `ws3BaseYear` | `startYear` (2025) | the start year is ws3's period 0 |
+| `planPriority`, `harvestPriority` | 2.25, 2.5 | plan after the inventory (2); the year's rows before apply (3) |
+| `.globals$ws3PeriodLength` | `ws3PeriodLength` (10) | years per ws3 period; read by both ws3 modules |
+
+The other parameters keep the module defaults: 10 periods of 10 years, minimum harvest age 40, the
+HiGHS solver, the objective of maximum harvested volume with an even flow within 5% between periods.
+ws3 plans every 10 years (2025 and 2035 in a 2025–2035 run) and allocates the period's cut to its
+years; each year's `harvest` event writes that year's cells as whole-pixel clearcut rows. Each year,
+priorities are: `updateCurves` 1 (yield curves, every 10 years) < inventory 2 < ws3 plan 2.25 < planned rows 2.5 < apply 3 < replant 3.5 < growth 5/6. `global.R` sets the seed before
+the first ws3 plan (after the inits and the first yield-curve update). `harvestSummary` and
+`harvestStats` and `cumulativeHarvestMap` (from `simpleHarvestPlanning`) are not saved in a ws3 run;
+`ws3HarvestSchedule` (ws3's planned volume per period) is saved at each plan.
+
+Two settings keep ws3 runs reproducible and correct:
+
+- ws3's spatial allocation picks cells with Python's `numpy.random`, which `set.seed()` does not
+  reach. `global.R` also seeds Python's `random` and `numpy.random` with `.seed`
+  (`reticulate::py_set_seed()`) and sets `PYTHONHASHSEED` before Python starts. Two runs with the
+  same seed then plan the same cells in every year (checked on TSA 40, 2025–2035).
+- The inits of the two ws3 modules are not cached (`.useCache = FALSE`): `biomass_ws3Harvest`'s init
+  makes the ws3 model, a Python object that a cached init cannot restore (the plan then fails with
+  `'NoneType' object has no attribute 'dtypes'`), and `biomass_yieldTablesWS3`'s init loads its
+  lookup tables into the R session. Both take about a second.
+
 ### Regeneration prescriptions
 
 `global.R` passes `regenPrescriptions` to the simulation: `natural` (plants nothing) and an example
@@ -139,6 +191,27 @@ checkPlannedVsApplied("outputs/TSA40/clearcut_R100/natural/rep1") # year, planne
 ```r
 checkNoHarvestZones("outputs/TSA40/clearcut_R100/natural/rep1")   # year, plannedCells, cellsInNoHarvestZones
 ```
+
+```r
+checkZoneShares("outputs/TSA40/clearcut_R100/natural/rep1")       # year, zoneLayer, youngShare, maxShare, ok, ...
+```
+
+`checkZoneShares()` measures, for every zone with a `maxShareBelowAge` rule and every year, the
+zone's young share after that year's harvest, in true cell areas. It reads the yearly
+`standInventory_year<year>.rds` (global.R saves the inventory each year, built before the harvest),
+the zones and rules files and the `applied_` files. A zone's area is its pixels in the model: the
+inventory's pixels plus the pixels cleared by a clearcut in the run that have no cohorts yet (ws3
+counts harvested area in its zone, and ages it). A pixel cleared in year y is age 0 in y and
+y' - y in a later year y' while it has no cohorts, so it stops being young once the years since its
+clearcut reach `belowAge`; once it is back in the inventory (regenerated), its inventory age counts.
+Other pixels take their inventory age. `ok` is TRUE when the young area is at most `maxShare` x
+zone area; `withinOneCell` when it is at most that plus one cell (the zone's largest true cell
+area): ws3 allocates whole cells, so a year's cut can exceed a binding cap by up to one cell per
+zone per year. A missing `applied_` file of a run year, or an inventory file holding another year,
+stops the check. The other columns give the
+rule, the areas, the excess over the cap and the area cut in the zone that year (a zone over its cap
+with no cut that year was over before; ws3 plans no harvest in a zone that is over its cap at the
+start of a period). It measures only: it does not stop on an exceedance.
 
 `checkNoHarvestZones()` reads the run's `harvestConstraintZones.tif` and `harvestConstraintRules.csv`
 and stops if any planned pixel is in a zone with a `noHarvest` rule (naming the years and zones). It
@@ -323,6 +396,84 @@ polygon of the TSA 40 geodatabase has NA `thlb_fact`, `area_ha` or `thlb_area_ha
 The official THLB already excludes almost all of the no-harvest zones; relaxing them would free
 little THLB. Forested area is the zone's pixels with a `standInventory` row (end of the run).
 
+## Results: the ws3 planner (TSA 40, 2025–2035)
+
+Run W: `.planner <- "ws3"`, seed 1, natural regeneration, the defaults otherwise; compared with run
+B above (`simpleHarvestPlanning`, same seed, same THLB, constraints and inventory). Areas are true
+cell areas; removed biomass is the applied rows' `removedB` times the true cell area.
+
+| | W (ws3) | B (simpleHarvestPlanning) |
+|---|---|---|
+| Harvested area 2025–2035 | 214 721 ha | 108 315 ha |
+| Removed biomass 2025–2035 | 35.97 Mt | 17.89 Mt |
+| ws3's planned volume, period 2025–2034 (plan of 2025) | 35.8 M m3 | (no volume) |
+| ws3's planned volume, period 2035–2044 (plan of 2035) | 30.8 M m3 | |
+| Planned = applied cells, every year | yes | yes |
+| Mass balance, largest yearly `relDiff` | 0 | 0 |
+| Planned cells in no-harvest zones (`checkNoHarvestZones()`) | 0 | 0 |
+| Planned cells outside the THLB | 0 | |
+| Zone shares (`checkZoneShares()`) | 32 of 33 rows `ok`; one (visualQuality_R, 2035, +0.18 ha) within one cell | 24 of 33 rows `ok`: visualQuality_R not `ok` from 2027 (3.00%, 0.4 ha over, within one cell) and over by more than one cell from 2028 (8.8% in 2035); the other two zones `ok` every year (measured on the rerun below, which plans the same rows) |
+| Development types left out of the plan for lack of a yield curve | none (no warning) | |
+| ws3 plan event, 2025 / 2035 | 97 s / 77 s | |
+| Wall time, peak memory | 4.9 min, 10.0 GB | 10.5 min, 14.3 GB |
+
+Per year (removed biomass is the measure common to both planners: `simpleHarvestPlanning` gives no
+volume, and ws3's volume is known per period only, above):
+
+| Year | W area (ha) | W removed biomass (t) | B area (ha) | B removed biomass (t) |
+|---|---|---|---|---|
+| 2025 | 21 156 | 3 482 238 | 10 844 | 1 826 896 |
+| 2026 | 20 626 | 3 404 210 | 10 685 | 1 740 594 |
+| 2027 | 20 365 | 3 391 601 | 10 325 | 1 720 602 |
+| 2028 | 20 255 | 3 378 333 | 10 076 | 1 645 238 |
+| 2029 | 20 141 | 3 371 785 | 9 810 | 1 606 566 |
+| 2030 | 20 081 | 3 346 989 | 9 741 | 1 629 175 |
+| 2031 | 20 008 | 3 353 021 | 9 301 | 1 562 114 |
+| 2032 | 19 924 | 3 360 969 | 9 895 | 1 649 909 |
+| 2033 | 19 725 | 3 311 576 | 9 343 | 1 519 168 |
+| 2034 | 18 782 | 3 166 849 | 9 525 | 1 543 029 |
+| 2035 | 13 659 | 2 398 039 | 8 770 | 1 449 607 |
+| 2025–2035 | 214 721 | 35 965 609 | 108 315 | 17 892 898 |
+
+| Zone (`maxShareBelowAge`) | cap | zone area | largest young share (year) | area cut 2025–2035 |
+|---|---|---|---|---|
+| visualQuality_R | 3% below 19 | 8 232 ha | 3.002% (2035), 0.18 ha over the cap (not `ok`), within one cell | 241 ha |
+| visualQuality_PR | 10% below 19 | 65 427 ha | 6.4% (2035) | 3 139 ha |
+| visualQuality_M | 20% below 20 | 129 504 ha | 9.0% (2035) | 10 885 ha |
+
+- ws3 cuts about twice the area of `simpleHarvestPlanning`. The two planners have different
+  targets: `simpleHarvestPlanning` cuts the Hanzlik volume for a 100-year rotation each year; ws3
+  maximises the volume harvested over 10 periods of 10 years, with an even flow within 5% between
+  periods and a minimum harvest age of 40 (the module defaults). Neither is an allowable annual cut.
+- The harvest falls in 2034 and 2035: the end of the first plan's period, and the second plan
+  (made in 2035 from the inventory then, with 21 000 ha a year cut since 2025 and those cells, which
+  have no cohorts yet, left out of the plan) plans less.
+- visualQuality_R, as measured by `checkZoneShares()`: 84, 48, 36 and 24 ha cut in 2025–2028 and
+  none in 2029–2034; young share 1.39% (2025), 2.49% (2028–2030), 2.42% (2031–2034), and 3.002% in 2035 after 48 ha cut by the second
+  plan. The run's log has no message of a zone over its cap at the start of a period (the case where
+  ws3 plans no harvest in the zone).
+- The run reused the cached data preparation; its wall time excludes downloads and the data
+  preparation of a first run.
+- Regression of the default planner: run B's settings rerun on this version of the project
+  (`outputRoot <- "outputs/check-2c-simple"`, seed 1) planned the same rows as run B in every year
+  (`planned_<year>.csv` identical byte for byte, 2025–2035). `simpleHarvestPlanning` turns a
+  `maxShareBelowAge` rule into a rotation age (`belowAge / maxShare`; its rotation-age map is 633
+  years on every visualQuality_R pixel), yet it plans pixels in that zone every year (10 in 2030, for
+  example). `checkZoneShares()` on the rerun finds visualQuality_R's young share at 1.3% in 2025,
+  3.00% in 2027 (0.4 ha over the 3% cap: not `ok`, within one cell), over the cap by more than one
+  cell from 2028 (4.3%) and 8.8% in 2035, with 18 to 103 ha cut in the zone each year. Why the planner
+  cuts there was not investigated here.
+
+The tables are printed by `scripts/check-2c.R`, which also writes `perYear.csv` and
+`zoneShares.csv` in `outputs/check-2c-ws3/`, and `zoneShares.csv` of the rerun in
+`outputs/check-2c-simple/` (made with
+`scripts/runMeasured.sh logs/run-2c-simple.log 'outputRoot <- "outputs/check-2c-simple"; source("global.R")'`):
+
+```sh
+scripts/runMeasured.sh logs/run-2c-W.log '.planner <- "ws3"; outputRoot <- "outputs/check-2c-ws3"; source("global.R"); source("scripts/saveRunObjects.R")'
+Rscript --no-init-file scripts/check-2c.R   # needs data.table and terra
+```
+
 ## Modules
 
 Modules are git submodules in `modules/`, each pinned to a commit (`useGit = "sub"` in
@@ -340,7 +491,9 @@ Modules are git submodules in `modules/`, each pinned to a commit (`useGit = "su
 | `harvestConstraints_BC` | AllenLarocque | timber harvesting land base and harvest-constraint zones and rules |
 | `Biomass_core` | PredictiveEcology | growth |
 | `standInventory_LandR` | AllenLarocque | stand inventory, each year before the harvest |
-| `simpleHarvestPlanning` | AllenLarocque | plan |
+| `simpleHarvestPlanning` | AllenLarocque | plan (`.planner = "simple"`) |
+| `biomass_yieldTablesWS3` | AllenLarocque | ws3 yield curves (`.planner = "ws3"`) |
+| `biomass_ws3Harvest` | AllenLarocque | plan with ws3 (`.planner = "ws3"`) |
 | `disturbanceApply_LandR` | AllenLarocque | apply |
 | `regenerate_LandR` | AllenLarocque | replant |
 
@@ -377,6 +530,10 @@ growth in 2025 and 2026. It checks that in each of those years harvest, apply, r
 run, in that order, after the stand inventory's `build`, which is for the harvest's year, that
 replant's priority is below 5 (`Biomass_core`'s `Dispersal`), that
 `LandRCBM_partialDisturbance` is not in the run, and that the run manifest records a completed run.
+A second test runs it with `.planner = "ws3"` and checks that the inventory's `build` (2), the
+ws3 plan (2.25, in 2025 only), the planned rows (2.5), apply (3), replant (3.5) and growth run in
+that order each year, after the yield-curve update, and that the planned cells were all applied; it
+is skipped when Python's ws3 1.0.5 cannot be imported through reticulate.
 Its outputs and log go to a temporary folder, not
 `outputs/`. It is long (the first run installs packages and downloads data). It needs testthat,
 which is not in the project library; `--no-init-file` keeps the project's `.Rprofile` from replacing
@@ -390,7 +547,9 @@ Rscript --no-init-file -e 'testthat::test_file("tests/testthat/test-eventOrder.R
 simulation of `disturbanceApply_LandR` for 2025 and 2026 (`tests/testthat/fixtures/`, written by
 `fixtures/make-disturbanceTable.R`), `checkNoHarvestZones()` and `netdownReport()` on 4 x 4
 constraint, THLB and official-THLB fixtures (`fixtures/make-constraints.R`), `netdownReport()`
-and `cellArea_ha()` on a small Lambert Conformal Conic grid, and `checkThlbReport()`. It is quick and needs
+and `cellArea_ha()` on a small Lambert Conformal Conic grid, `checkThlbReport()`, and
+`checkZoneShares()` on a run it writes to a temporary folder (also on a longitude/latitude grid, for
+true areas). It is quick and needs
 testthat, data.table and terra:
 
 ```sh
@@ -400,7 +559,7 @@ Rscript --no-init-file -e 'testthat::test_file("tests/testthat/test-checks.R")'
 `tests/testthat/test-checks.R` also tests the run manifest functions (`prepareRunFolder()`,
 `writeRunManifest()`, `completeRunManifest()`) and the refusal of a shorter rerun's leftover years
 and of an interrupted run. `tests/testthat/test-launcherSetup.R` (quick) checks the project library
-path. `tests/testthat/test-seed.R` (long: two runs of the project with `.endYear = 2025`) checks that
+path and the planner's modules (pins matching the submodule commits). `tests/testthat/test-seed.R` (long: two runs of the project with `.endYear = 2025`) checks that
 two runs with the same seed plan the same harvest:
 
 ```sh

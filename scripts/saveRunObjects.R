@@ -8,11 +8,14 @@ terra::writeRaster(sim$pixelGroupMap, file.path(post, "pixelGroupMap.tif"), over
 if (!is.null(sim$standInventory)) saveRDS(sim$standInventory, file.path(post, "standInventory.rds"))
 saveRDS(sim$cohortData, file.path(post, "cohortData.rds"))
 if (!is.null(sim$harvestConstraints)) saveRDS(sim$harvestConstraints$rules, file.path(post, "rules.rds"))
+## the events as they ran, with their clock times (event durations, e.g. ws3's plans)
+saveRDS(as.data.frame(SpaDES.core::completed(sim)), file.path(post, "completed.rds"))
 ## the planner's rotation-age map (as in its harvest event, with the end-of-run pixelGroupMap), from
 ## whichever constraints the run had: spatialConstraints (PredictiveEcology's harvestConstraintsBC)
 ## or harvestConstraints (harvestConstraints_BC)
+## (simpleHarvestPlanning's: not for a ws3 run)
 sc <- sim$spatialConstraints
-if (is.null(sc) && !is.null(sim$harvestConstraints)) {
+if (is.null(sc) && !is.null(sim$harvestConstraints) && !identical(out$.planner, "ws3")) {
   source(file.path("modules", "simpleHarvestPlanning", "R", "harvestConstraints.R"), local = TRUE)
   sc <- rotationLayersFromConstraints(sim$harvestConstraints, sim$pixelGroupMap)
 }

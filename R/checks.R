@@ -338,3 +338,132 @@ checkThlbReport <- function(thlbReport) {
          "is reachable.", call. = FALSE)
   invisible(thlbReport)
 }
+
+## ---- Zone shares ----
+
+## The young share of each zone with a `maxShareBelowAge` rule, in each year of a completed run,
+## measured after that year's harvest. It measures; it changes nothing and stops on no exceedance.
+## Reads, in <outputPath>: harvestConstraintRules.csv and harvestConstraintZones.tif (as
+## checkNoHarvestZones()); standInventory_year<year>.rds for every year of the run (global.R saves
+## sim$standInventory each year: the inventory built at priority 2, before that year's harvest); and
+## the applied_<year>.csv files in disturbanceTable/, one for every year of the run (a completed run
+## writes one each year, header only when nothing was applied).
+## A zone's area is the true area (cellArea_ha()) of its pixels in the model: the pixels of that
+## year's inventory (forested pixels with cohorts), plus the pixels cleared by a clearcut since the
+## run's start that have no cohorts yet (they left the inventory). That is ws3's accounting: harvested
+## area stays in its zone at age 0. A pixel's age after year y's harvest is 0 if it was clearcut in
+## y, y - (year of its last clearcut) if it was clearcut earlier in the run and is not back in the
+## inventory, and its inventory age otherwise; NA inventory ages (no biomass) count as young. A
+## pixel is young below `belowAge`, so a cleared pixel stops being young once the years since its
+## clearcut reach `belowAge`; a pixel back in the inventory (regenerated) takes its inventory age.
+## A pixel cleared in year y counts in y (its inventory row is from before the harvest). Applied rows
+## of other types (e.g. partial cuts) leave the inventory age.
+## Returns a data.table, one row per rule and year, in year then rule order:
+##   year, zoneLayer, youngShare (young area / zone area; NA for a zone with no area), maxShare, ok
+##   (young area <= maxShare x zone area), withinOneCell (young area <= that limit plus one cell,
+##   the zone's largest true cell area: ws3's spatial allocation cuts whole cells, so a year's cut
+##   can exceed a binding cap by up to one cell per zone per year), then ruleID, belowAge,
+##   zoneArea_ha, youngArea_ha, limit_ha (maxShare x zoneArea_ha), excess_ha (youngArea_ha -
+##   limit_ha; positive = over the cap), cutArea_ha (area clearcut in the zone that year). A zone over its limit with
+##   no cut that year is over from earlier (e.g. at the start of a ws3 period, where ws3 then plans
+##   no harvest in it).
+## Stops if the run did not complete, if an inventory file of a run year is missing or holds another
+## year, if the applied files are not exactly the run's years, if a rule's zone layer is not in the
+## zones file, or if a rule lacks maxShare or belowAge. A run without
+## maxShareBelowAge rules gives a table with no rows.
+checkZoneShares <- function(outputPath) {
+  runYears <- completedRunYears(outputPath)
+  rulesFile <- file.path(outputPath, "harvestConstraintRules.csv")
+  if (!file.exists(rulesFile))
+    stop("No harvestConstraintRules.csv in ", outputPath, " (written by harvestConstraints_BC with ",
+         ".writeOutputs = TRUE)", call. = FALSE)
+  rules <- data.table::fread(rulesFile, colClasses = c(zoneLayer = "character", type = "character"),
+                             na.strings = c("", "NA"))
+  missingCols <- setdiff(c("ruleID", "zoneLayer", "type", "maxShare", "belowAge"), names(rules))
+  if (length(missingCols))
+    stop(rulesFile, " has no column ", paste(missingCols, collapse = ", "), call. = FALSE)
+  rules <- rules[rules$type %in% "maxShareBelowAge"]
+  empty <- data.table::data.table(year = integer(), zoneLayer = character(), youngShare = numeric(),
+                                  maxShare = numeric(), ok = logical(), withinOneCell = logical(),
+                                  ruleID = character(),
+                                  belowAge = numeric(), zoneArea_ha = numeric(),
+                                  youngArea_ha = numeric(), limit_ha = numeric(),
+                                  excess_ha = numeric(), cutArea_ha = numeric())
+  ## a completed run has an applied_<year>.csv for every year, whether or not there are share rules
+  applied <- disturbanceTableFiles(outputPath, "applied")
+  checkRunYears(names(applied), runYears, "applied", outputPath)
+  if (!nrow(rules)) return(empty)
+  bad <- is.na(rules$maxShare) | is.na(rules$belowAge)
+  if (any(bad))
+    stop(rulesFile, ": maxShareBelowAge rule(s) without maxShare or belowAge: ",
+         paste(rules$ruleID[bad], collapse = ", "), call. = FALSE)
+  zonesFile <- file.path(outputPath, "harvestConstraintZones.tif")
+  if (!file.exists(zonesFile))
+    stop(rulesFile, " has maxShareBelowAge rules but there is no harvestConstraintZones.tif", call. = FALSE)
+  zones <- terra::rast(zonesFile)
+  absent <- setdiff(rules$zoneLayer, names(zones))
+  if (length(absent))
+    stop("zone layer(s) ", paste(absent, collapse = ", "), " of ", rulesFile, " not in ", zonesFile,
+         call. = FALSE)
+  invFiles <- file.path(outputPath, paste0("standInventory_year", runYears, ".rds"))
+  if (any(!file.exists(invFiles)))
+    stop("No standInventory_year<year>.rds in ", outputPath, " for ",
+         paste(runYears[!file.exists(invFiles)], collapse = ", "),
+         " (global.R saves the inventory each year)", call. = FALSE)
+  cellHa <- cellArea_ha(zones)
+  inZone <- lapply(stats::setNames(unique(rules$zoneLayer), unique(rules$zoneLayer)), function(z)
+    terra::values(zones[[z]], mat = FALSE) %in% 1)
+
+  ## clearcut pixels by year, from the applied rows: a pixel whose applied rows that year are all
+  ## clearcuts (whole pixel)
+  cuts <- data.table::rbindlist(lapply(applied, function(f) {
+    a <- data.table::fread(f, select = c("year", "pixelIndex", "type"))
+    a[, list(clear = all(type %in% "clearcut")), by = c("year", "pixelIndex")][clear == TRUE,
+      c("year", "pixelIndex")]
+  }))
+  if (!nrow(cuts)) cuts <- data.table::data.table(year = integer(), pixelIndex = integer())
+  if (nrow(cuts) && any(cuts$pixelIndex < 1 | cuts$pixelIndex > length(cellHa)))
+    stop("applied rows have pixelIndex values outside the grid of ", zonesFile, call. = FALSE)
+
+  res <- lapply(seq_along(runYears), function(i) {
+    y <- runYears[i]
+    inv <- readRDS(invFiles[i])
+    if (nrow(inv) && !all(inv$year == y))
+      stop(basename(invFiles[i]), " holds the inventory of year(s) ",
+           paste(unique(inv$year), collapse = ", "), ", not ", y, call. = FALSE)
+    if (any(inv$pixelIndex < 1 | inv$pixelIndex > length(cellHa)))
+      stop(basename(invFiles[i]), " has pixelIndex values outside the grid of ", zonesFile, call. = FALSE)
+    age <- rep(NA_real_, length(cellHa))       # age after year y's harvest; NA = not in the model
+    inModel <- logical(length(cellHa))
+    age[inv$pixelIndex] <- inv$age
+    inModel[inv$pixelIndex] <- TRUE
+    young <- logical(length(cellHa))
+    young[inv$pixelIndex] <- is.na(inv$age)    # no biomass: young
+    if (any(cuts$year <= y)) {
+      lastCut <- cuts[year <= y, list(last = max(year)), by = "pixelIndex"]
+      ## cleared earlier and not back in the inventory, or cleared this year
+      cleared <- lastCut[!(pixelIndex %in% inv$pixelIndex) | last == y]
+      age[cleared$pixelIndex] <- y - cleared$last
+      young[cleared$pixelIndex] <- FALSE
+      inModel[cleared$pixelIndex] <- TRUE
+    }
+    cutNow <- seq_along(cellHa) %in% cuts$pixelIndex[cuts$year == y]
+    data.table::rbindlist(lapply(seq_len(nrow(rules)), function(k) {
+      z <- inZone[[rules$zoneLayer[k]]] & inModel
+      yng <- z & (young | (!is.na(age) & age < rules$belowAge[k]))
+      zoneArea <- sum(cellHa[z])
+      youngArea <- sum(cellHa[yng])
+      limit <- rules$maxShare[k] * zoneArea
+      tol <- if (any(z)) max(cellHa[z]) else 0
+      data.table::data.table(
+        year = as.integer(y), zoneLayer = rules$zoneLayer[k],
+        youngShare = if (zoneArea > 0) youngArea / zoneArea else NA_real_,
+        maxShare = as.numeric(rules$maxShare[k]), ok = youngArea <= limit,
+        withinOneCell = youngArea <= limit + tol,
+        ruleID = rules$ruleID[k], belowAge = as.numeric(rules$belowAge[k]),
+        zoneArea_ha = zoneArea, youngArea_ha = youngArea, limit_ha = limit,
+        excess_ha = youngArea - limit, cutArea_ha = sum(cellHa[z & cutNow]))
+    }))
+  })
+  data.table::rbindlist(c(list(empty), res))
+}
