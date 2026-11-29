@@ -16,3 +16,28 @@ test_that("launcherProjectLibrary() uses the project name, not the checkout fold
                         R.version$platform, substr(getRversion(), 1, 3))
   expect_identical(normalizePath(.libPaths()[1]), normalizePath(expected))
 })
+
+test_that("plannerModules() and plannerFirstEvent() follow .planner; other values stop", {
+  expect_match(plannerModules("simple"), "^AllenLarocque/simpleHarvestPlanning@[0-9a-f]{40}$")
+  ws3 <- plannerModules("ws3")
+  expect_length(ws3, 2)
+  expect_match(ws3[1], "^AllenLarocque/biomass_yieldTablesWS3@[0-9a-f]{40}$")
+  expect_match(ws3[2], "^AllenLarocque/biomass_ws3Harvest@[0-9a-f]{40}$")
+  expect_identical(plannerFirstEvent("simple"), list(simpleHarvestPlanning = "harvest"))
+  expect_identical(plannerFirstEvent("ws3"), list(biomass_ws3Harvest = "ws3Plan"))
+  for (bad in list("WS3", NA_character_, c("simple", "ws3"), character(0)))
+    expect_error(plannerModules(bad), ".planner must be")
+})
+
+test_that("the planner pins match the submodule gitlinks in modules/", {
+  root <- normalizePath(testthat::test_path("..", ".."))
+  skip_if_not(dir.exists(file.path(root, ".git")) || file.exists(file.path(root, ".git")), "not a git checkout")
+  pins <- c(plannerModules("simple"), plannerModules("ws3"))
+  for (pin in pins) {
+    mod <- sub("^[^/]+/([^@]+)@.*$", "\\1", pin)
+    sha <- sub("^.*@", "", pin)
+    gitlink <- system2("git", c("-C", shQuote(root), "ls-files", "-s", file.path("modules", mod)),
+                       stdout = TRUE)  # the gitlink in the index: "160000 <sha> 0 <path>"
+    expect_match(paste(gitlink, collapse = ""), sha, fixed = TRUE, label = mod)
+  }
+})

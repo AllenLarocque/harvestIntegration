@@ -1,8 +1,11 @@
 ## LandR forest growth with harvest on a BC Timber Supply Area, through the harvest chain
-##   simpleHarvestPlanning (plan) -> disturbanceApply_LandR (apply) -> regenerate_LandR (replant)
+##   planner (plan) -> disturbanceApply_LandR (apply) -> regenerate_LandR (replant)
 ## which runs each year before LandR growth (Biomass_core). No fire, no CBM yet. The planner reads
 ## the shared stand inventory (standInventory_LandR, built each year before the harvest) and the
-## shared THLB and harvest constraints (harvestConstraints_BC, built once at init).
+## shared THLB and harvest constraints (harvestConstraints_BC, built once at init). The planner is
+## set by `.planner`: "simple" (simpleHarvestPlanning, a Hanzlik cut each year) or "ws3"
+## (biomass_ws3Harvest: the ws3 optimiser, in Python through reticulate, plans every 10 years from
+## the yield curves of biomass_yieldTablesWS3; each year's slice of the plan becomes planned rows).
 ##
 ## Run from this folder: Rscript global.R. Set `doRun <- FALSE` first to stop after setupProject().
 ## The first run in a new project installs the packages and may then ask for a fresh R session
@@ -17,6 +20,10 @@
 ## harvest would be removed twice.
 if (!exists("doRun")) doRun <- TRUE
 if (!exists("outputRoot")) outputRoot <- "outputs"
+## The harvest planner: "simple" (simpleHarvestPlanning) or "ws3" (biomass_ws3Harvest with
+## biomass_yieldTablesWS3). Set here rather than in `defaultDots` because the module list, packages,
+## parameters and outputs below depend on it, and not all of setupProject()'s arguments see the dots.
+if (!exists(".planner")) .planner <- "simple"
 
 ## Project library first, PE r-universe first in repos (see R/launcherSetup.R); the run manifest (R/checks.R)
 source("R/launcherSetup.R")
@@ -50,6 +57,7 @@ out <- SpaDES.project::setupProject(
   .standInventory = .standInventory,
   .includeDeferrals = .includeDeferrals,
   .prescription = .prescription,
+  .planner = .planner,
   .rep = .rep,
   .seed = .seed,
   .overwrite = .overwrite,
@@ -72,7 +80,8 @@ out <- SpaDES.project::setupProject(
   paths = list(outputPath = runOutputPath(.unit, .harvestType, .rotationAge, .prescription, .rep,
                                           root = outputRoot),
                scratchPath = file.path("scratch", .unit)),
-  ## Every module pinned by commit; the submodule gitlinks in modules/ match these.
+  ## Every module pinned by commit; the submodule gitlinks in modules/ match these. The planner's
+  ## modules (the last ones) follow .planner.
   modules = c("PredictiveEcology/Biomass_speciesData@03bd92d317400e37f64a048430539fcff3746452"
               , "PredictiveEcology/localEcozones@0e6afb366b927d7ba558e6adf19659fe445c1cda"        # ecoregions: BEC zones in BC
               , "PredictiveEcology/Biomass_borealDataPrep@b8e4540016f81d05c9d3abfefedeeb988d257de6"
@@ -81,10 +90,10 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
               , "AllenLarocque/harvestConstraints_BC@acadf9ccc93bef1ff679d106e1ec5ebd469f851e"    # THLB and harvest-constraint zones and rules
               , "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26"         # growth
-              , "AllenLarocque/standInventory_LandR@759ed591de82cbeea1e8f9dd49b044517c0e7f21"     # stand inventory, each year before the harvest
-              , "AllenLarocque/simpleHarvestPlanning@6fdb49944cdc31a0d50615cfe169f630b519450f"    # plan: Hanzlik cut, written as planned rows
+              , "AllenLarocque/standInventory_LandR@20075192fb932fa36653c1fe4a9b4016060a1562"     # stand inventory, each year before the harvest
               , "AllenLarocque/disturbanceApply_LandR@49141c682d32d673a8f9ba4b44020a280e08b328"   # apply: removes the planned biomass
-              , "AllenLarocque/regenerate_LandR@70ed8c480399ff69a7992ee31e9ffb6fa5516755"),       # replant: regenPrescriptions
+              , "AllenLarocque/regenerate_LandR@70ed8c480399ff69a7992ee31e9ffb6fa5516755"         # replant: regenPrescriptions
+              , plannerModules(.planner)),                                                        # plan (R/launcherSetup.R)
   times = list(start = 2025, end = .endYear),
   ## the project's own library; module reqdPkgs are added by setupProject
   packages = c("AllenLarocque/disturbanceTable@a38702bde0351b4797d037264fa85957de2a4647" # the disturbance table the chain shares
@@ -92,11 +101,14 @@ out <- SpaDES.project::setupProject(
                , "PredictiveEcology/SpaDES.core@development (>= 3.2.1.9053)"
                , "PredictiveEcology/timberSupply@development (>= 0.0.0.9005)" # bcManagementUnit(); as harvestConstraints_BC needs
                , "PredictiveEcology/LandR@development (>= 1.2.0.9064)"        # the SCANFI grid below
-               , "terra", "sf", "data.table"),
+               , "terra", "sf", "data.table"
+               , if (.planner == "ws3") "reticulate (>= 1.41)"),                 # py_require(), below
   options = list(reproducible.shapefileRead = "terra::vect"),
   params = list(
-    .globals = list(.studyAreaName = .unit, .plots = NA,
-                    .useCache = c(".inputObjects", "init")),
+    .globals = c(list(.studyAreaName = .unit, .plots = NA,
+                      .useCache = c(".inputObjects", "init")),
+                 ## the ws3 planning period, read by biomass_yieldTablesWS3 and biomass_ws3Harvest
+                 if (.planner == "ws3") list(ws3PeriodLength = 10L)),
     Biomass_speciesParameters = list(.plots = "png", standAgesForFitting = c(0, 100),
                                      balanceGrowth = TRUE), # lets spruce, fir and pine grow side by side
     localEcozones = list(bcLevel = .bcLevel),
@@ -109,6 +121,19 @@ out <- SpaDES.project::setupProject(
                                  harvestPrescription = .prescription,
                                  useHarvestConstraints = TRUE,  # rotation ages and no-harvest zones from harvestConstraints
                                  useStandInventory = .standInventory),
+    ## inits not cached: they leave state a cached init cannot restore (the ws3 model, a Python object;
+    ## the yield-curve lookup tables loaded into the session)
+    biomass_yieldTablesWS3 = list(.useCache = FALSE),
+    biomass_ws3Harvest = list(.useCache = FALSE,
+                              ws3BaseYear = 2025L,          # the start year: ws3's period 0
+                              writeDisturbanceTable = TRUE, # each year's slice of the plan becomes planned rows
+                              applyHarvest = FALSE,         # disturbanceApply_LandR applies them
+                              harvestPrescription = .prescription,
+                              useStandInventory = TRUE,     # stands, ages and leading species from standInventory
+                              useThlb = TRUE,               # only THLB cells are operable
+                              useHarvestConstraints = TRUE, # the zone rules as native ws3 constraints
+                              planPriority = 2.25,          # after the inventory (2)
+                              harvestPriority = 2.5),       # before apply (3) and replant (3.5), before growth (5, 6)
     disturbanceApply_LandR = list(checkMassBalance = TRUE)    # massBalance_<year>.csv next to planned/applied
   ),
   ## objects; each may use the ones above it. The area, in longitude/latitude: the management unit from
@@ -126,12 +151,33 @@ out <- SpaDES.project::setupProject(
     prescription = c("natural", "pl70sx30"),
     speciesMix = list(numeric(0), c(Pinu_con = 0.7, Pice_gla = 0.3)),
     regenDelay = c(0L, 1L)),
+  ## standInventory each year (built at priority 2, before the harvest, and saved at the end of the
+  ## year unchanged): checkZoneShares() (R/checks.R) reads it. harvestSummary, harvestStats and
+  ## cumulativeHarvestMap are simpleHarvestPlanning's.
   outputs = rbind(
-    data.frame(objectName = c("harvestSummary", "harvestStats", "thlb", "yieldTablesCumulative", "yieldTablesId"),
+    data.frame(objectName = c(if (.planner == "simple") c("harvestSummary", "harvestStats"),
+                              "thlb", "yieldTablesCumulative", "yieldTablesId"),
                saveTime = .endYear, fun = "saveRDS", package = "base"),
-    data.frame(objectName = "cumulativeHarvestMap", saveTime = times$start:.endYear,
-               fun = "writeRaster", package = "terra"))
+    data.frame(objectName = "standInventory", saveTime = times$start:.endYear,
+               fun = "saveRDS", package = "base"),
+    if (.planner == "ws3")  # ws3's plan of each period (its planned volume per period)
+      data.frame(objectName = "ws3HarvestSchedule", saveTime = seq(times$start, .endYear, by = 10),
+                 fun = "saveRDS", package = "base"),
+    if (.planner == "simple")  # simpleHarvestPlanning's
+      data.frame(objectName = "cumulativeHarvestMap", saveTime = times$start:.endYear,
+                 fun = "writeRaster", package = "terra"))
 )
+## parameters of the modules in this run only (the other planner's are dropped)
+out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules))]
+
+## ws3 runs in Python, through reticulate: declare its pinned version before Python starts (the
+## module inits import it). reticulate then binds an environment that satisfies it, or builds one.
+## PYTHONHASHSEED fixes Python's string hashing (and so the iteration order of its sets) for the
+## session; it is read when Python starts. The random generators are seeded with .seed below.
+if (out$.planner == "ws3") {
+  Sys.setenv(PYTHONHASHSEED = "0")
+  reticulate::py_require(c("ws3==1.0.5", "pulp"))
+}
 
 ## Module init order, as in a run without the apply and replant modules. Both of them expect and
 ## create cohortData and pixelGroupMap, and the planner reads cohortData and writes disturbanceTable;
@@ -140,10 +186,12 @@ out <- SpaDES.project::setupProject(
 ## Biomass_borealDataPrep had made cohortData. The two modules' loadOrder metadata places them after
 ## Biomass_borealDataPrep and Biomass_core but cannot order the other modules, so this stays. Modules
 ## not listed here (if any are added) init after these. standInventory_LandR inits before the planner
-## (its yearly build, priority 2, runs before the harvest, 2.5, either way).
+## (its yearly build, priority 2, runs before the planning, 2.25 for ws3, and the harvest, 2.5, either
+## way). Only the modules of the run are kept, so one order serves both planners.
 initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData", "Biomass_borealDataPrep",
                "Biomass_speciesParameters", "Biomass_core", "Biomass_yieldTables", "harvestConstraints_BC",
-               "standInventory_LandR", "simpleHarvestPlanning", "disturbanceApply_LandR", "regenerate_LandR")
+               "standInventory_LandR", "simpleHarvestPlanning", "biomass_yieldTablesWS3", "biomass_ws3Harvest",
+               "disturbanceApply_LandR", "regenerate_LandR")
 out$loadOrder <- union(intersect(initOrder, unlist(out$modules)), unlist(out$modules))
 
 if (isTRUE(doRun)) {
@@ -153,17 +201,21 @@ if (isTRUE(doRun)) {
   ## (the settings as setupProject() resolved them, defaults included, are the dot elements of `out`)
   prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
-                    ".standInventory", ".includeDeferrals", ".prescription", ".rep", ".seed")
+                    ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".rep", ".seed")
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
                    settings = stats::setNames(out[settingNames], sub("^\\.", "", settingNames)))
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache
   ## draw no random numbers and the same inits computed afresh may, so a seed set earlier would make
   ## a run depend on what was cached. The same settings and seed give the same simulation years.
   sim <- SpaDES.core::simInit2(out)
-  sim <- SpaDES.core::spades(sim, events = list(.stopBefore = list(simpleHarvestPlanning = "harvest")))
+  ## (the planner's first simulation-year event: simpleHarvestPlanning's harvest, or ws3's plan)
+  sim <- SpaDES.core::spades(sim, events = list(.stopBefore = plannerFirstEvent(out$.planner)))
   ## the THLB must come from the official THLB of every unit (R/checks.R)
   checkThlbReport(sim$thlbReport)
   set.seed(out$.seed)
+  ## ws3's spatial allocation draws its cells with Python's numpy.random, which set.seed() does not
+  ## reach: seed Python's random and numpy.random too
+  if (out$.planner == "ws3") reticulate::py_set_seed(out$.seed, disable_hash_randomization = FALSE)
   sim <- SpaDES.core::spades(sim)
   completeRunManifest(out$paths$outputPath)
   message(runFinishedMarker)
