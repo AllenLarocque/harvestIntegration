@@ -74,8 +74,8 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/harvestConstraintsBC@7bc226ce78b58db44b2a273d6149990c7d3214d2" # parks, habitat, scenic areas, watersheds
               , "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26"         # growth
               , "AllenLarocque/simpleHarvestPlanning@af932e669fb5dc39229ecc57d741e2f43b0addf3"    # plan: Hanzlik cut, written as planned rows
-              , "AllenLarocque/disturbanceApply_LandR@a37e165ddc678002e4e7d73eb8a42c23d379203c"   # apply: removes the planned biomass
-              , "AllenLarocque/regenerate_LandR@1d7a5e304cfbbd9be4655d4a11e9fa691e345aac"),       # replant: regenPrescriptions
+              , "AllenLarocque/disturbanceApply_LandR@49141c682d32d673a8f9ba4b44020a280e08b328"   # apply: removes the planned biomass
+              , "AllenLarocque/regenerate_LandR@70ed8c480399ff69a7992ee31e9ffb6fa5516755"),       # replant: regenPrescriptions
   times = list(start = 2025, end = .endYear),
   ## the project's own library; module reqdPkgs are added by setupProject
   packages = c("AllenLarocque/disturbanceTable@a38702bde0351b4797d037264fa85957de2a4647" # the disturbance table the chain shares
