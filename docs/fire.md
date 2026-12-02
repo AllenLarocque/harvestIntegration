@@ -58,7 +58,7 @@ for a fire run.
 
 | | scfm (`.fire = "scfm"`, runs) | fireSense (not yet an option, see below) |
 |---|---|---|
-| Fire modules | `scfmDataPrep`, `scfmIgnition`, `scfmEscape`, `scfmSpread` (AllenLarocque/scfm at 9213cb4, submodule `modules/scfm`), with scfmutils (AllenLarocque, 3521c8e) | fireSense predict modules (`fireSense_dataPrepPredict`, `fireSense_IgnitionPredict`, `fireSense_EscapePredict`/`SpreadPredict`, `fireSense`), `fireSense_ELFs`, climate (`canClimateData`, `climateYear`) |
+| Fire modules | `scfmDataPrep`, `scfmIgnition`, `scfmEscape`, `scfmSpread` (AllenLarocque/scfm at 9213cb4, submodule `modules/scfm`), with scfmutils (AllenLarocque, 3521c8e) | `fireSense_ELFs`, the fit modules with `doFit = FALSE` (`fireSense_dataPrepFit`, `fireSense_ignitionFit`, `fireSense_spreadFit`: they read the ledger), `fireSense_dataPrepPredict`, `fireSense_ignitionPredict`, `fireSense_spreadPredict`, `fireSense_burn`; climate (`canClimateData`, `climateYear`) |
 | Producer (`fireProducer()`) | `scfmSpread` | `fireSense_burn` |
 | Burn priority (`fireBurnPriority()`) | 7.5 | 5.13 |
 | `fireApplyPriority` / `postFireRegenPriority` | 7.55 / 7.6 | 5.18 / 5.23 |
@@ -118,16 +118,42 @@ then record what was left). Keep this in mind when comparing the two models.
 | | Fire regime definitions: escape is > 1 cell in scfm, ≥ 50 ha in fireSense; causes N/L vs natural+unknown |
 | | The lever for "more fire": scfm `fireMultiplier` at calibration; fireSense climate scenario |
 
-## What fireSense still needs
+## fireSense: status and remaining blockers (2026-12-02)
 
-1. **A fit for the study area.** fireSense predicts from fitted ignition, escape and spread
-   models per fire zone (ELF). TSA 11 lies in ecozone 14 (Montane Cordillera). The fits are in
-   the fireSense team's shared ledger folders on Google Drive.
-2. **Matching code commits.** Ledger rows carry a model tag, and the reader drops rows the current
-   code can't use. The fireSense modules and fireSenseUtils must be pinned at commits that match
-   the ledger read.
-3. **Climate and the allowlist.** Yearly climate through `canClimateData`/`climateYear` (ClimateNA
-   tiles, also on Google Drive), and the hosts they and fireSense use on this project's
-   allowlist.
-4. Then `.fire = "fireSense"`: add it to `fireOptions`, its modules to `fireModules()`, and its
-   parameters (`dataYear` must agree across the LandR and fireSense modules).
+What was checked, read-only:
+
+| Item | Result |
+|---|---|
+| Fit ledgers (spread, ignition, ELF cache folders on Google Drive) | Public: they list and download with `googledrive::drive_deauth()` (googledrive's public API key). No sign-in or token is needed |
+| fireSense zones (ELFs) over TSA 11 | 14.2, 14.3 and 14.4 (the ledger polygons overlap: about 12 %, 61 % and 64 % of the unit), plus 13.2.2 on 0.3 % |
+| Newest fits for those zones | spread: written 2026-11-23, in every ledger file of 2026-11-30/12-01; ignition: written 2026-12-01 (the `natAgeIgn`/`natAgeISF` ledgers). The `natNowIgn_20261201` ignition ledger has no zone-14 rows |
+| Climate | ClimateNA tile 16 covers TSA 11; its CanESM5 SSP2-4.5 yearly 2020s archive downloads with `reproducible::preProcess()` (reproducible 3.2.1.9090), no sign-in |
+
+A short run was then tried, on a branch only (`feature/fire-sense`: `.fire = "fireSense"`, predict only):
+- **Modules.** `fireSense_ELFs`, `fireSense_dataPrepFit`, `fireSense_ignitionFit`, `fireSense_spreadFit` (all three with `doFit = FALSE`, reading the newest ledger fits), `fireSense_dataPrepPredict`, `fireSense_ignitionPredict`, `fireSense_spreadPredict`, `fireSense_burn`, and `canClimateData`/`climateYear` (`modsForFireSense`). All are pinned at their heads of 2026-12-02, with fireSenseUtils at 023801d.
+- **Why the fit modules are there.** The predict modules take the fitted models from them (`fireSense_IgnitionFitted`, `fireSense_EscapeFitted`, ...). With `doFit = FALSE` they only read the ledger.
+- **Study area.** `studyArea_fireSense` is the management unit itself, because fireSense's modules need `studyArea` to cover it. So fires spreading in from outside the unit are not simulated.
+
+The run stops before the first year, in `fireSense_dataPrepFit`'s `.inputObjects`:
+
+```
+Error in assert2(cohortDataOnlyForestLCC, classesToReplace = classesToReplace) :
+  lcc classes were mismanaged and some classes were not replaced correctly;
+           contact developers: code 235
+Calls: source ... eval -> modCall -> createBiomass_coreInputs -> assert2
+```
+
+`fireSense_dataPrepFit` builds the vegetation of past years in nested simulations, even with `doFit = FALSE`. Those simulations use this project's `Biomass_borealDataPrep` (b8e4540, PredictiveEcology `development`). The fireSense team runs fireSense with the `modsForFireSense` branches of `Biomass_borealDataPrep` and `Biomass_core`, which differ from `development` by tens of commits each.
+
+So the remaining blockers are:
+
+1. **Vegetation module branches.** Either this project moves `Biomass_borealDataPrep` (and probably `Biomass_core`) to `modsForFireSense` for fireSense runs, or `fireSense_dataPrepFit` must work with the `development` branches. Moving changes the vegetation, so the harvest results and the `"none"` reproduction change, at least for fireSense runs.
+2. **Code–ledger pairing.** Ledger rows carry a model tag and readers drop rows the code can't use, so the modules and fireSenseUtils must be pinned at the commits that wrote the ledger read. Not yet tested: the run stopped before the ledgers were read.
+3. **Buffer.** A buffered study area for fireSense, so fires can spread in, needs `studyArea` itself to be buffered (fireSense's modules work over `studyArea`). That changes the harvest study area, unless the two areas are separated.
+4. **Separate library.** fireSense's packages update LandR (1.2.0.9066 to 9069). The branch was run with its own package library (`R_USER_DATA_DIR`), so the project library, and with it the `"none"` reproduction, stays unchanged.
+
+Once these are settled, `.fire = "fireSense"` needs:
+- `fireSense` added to `fireOptions`;
+- its modules added to `fireModules()`;
+- its parameters (`dataYear` must agree across the LandR and fireSense modules);
+- `fireSetup()` (`drive_deauth()`, `studyArea_fireSense`), as on the branch.
