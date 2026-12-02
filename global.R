@@ -33,7 +33,8 @@ source("R/fire.R")
 ## parameters and outputs below depend on it, and not all of setupProject()'s arguments see the dots.
 if (!exists(".planner")) .planner <- "simple"
 checkPlanner(.planner)
-## Fire (R/fire.R): "none" (no fire, as before) or "scfm". Burned cells become applied wildfire rows
+## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the newest
+## fits in the fireSense ledgers). Burned cells become applied wildfire rows
 ## and lose their cohorts (disturbanceApply_LandR), then regenerate by LandR's serotiny and
 ## resprouting (regenerate_LandR), in the fire year. Set here, as .planner is.
 if (!exists(".fire")) .fire <- "none"
@@ -246,6 +247,7 @@ if (isTRUE(doRun)) {
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache
   ## draw no random numbers and the same inits computed afresh may, so a seed set earlier would make
   ## a run depend on what was cached. The same settings and seed give the same simulation years.
+  fireSetup(out$.fire)  # R/fire.R (fireSense: public Drive access, no token)
   sim <- SpaDES.core::simInit2(out)
   ## (the planner's first simulation-year event: simpleHarvestPlanning's harvest, or ws3's plan)
   sim <- SpaDES.core::spades(sim, events = list(.stopBefore = plannerFirstEvent(out$.planner)))
