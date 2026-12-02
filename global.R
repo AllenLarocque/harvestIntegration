@@ -247,7 +247,7 @@ if (isTRUE(doRun)) {
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache
   ## draw no random numbers and the same inits computed afresh may, so a seed set earlier would make
   ## a run depend on what was cached. The same settings and seed give the same simulation years.
-  fireSetup(out$.fire)  # R/fire.R (fireSense: public Drive access, no token)
+  out <- fireSetup(out)  # R/fire.R (fireSense: public Drive access, no token; studyArea_fireSense)
   sim <- SpaDES.core::simInit2(out)
   ## (the planner's first simulation-year event: simpleHarvestPlanning's harvest, or ws3's plan)
   sim <- SpaDES.core::spades(sim, events = list(.stopBefore = plannerFirstEvent(out$.planner)))

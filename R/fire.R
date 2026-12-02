@@ -116,11 +116,18 @@ fireFrameworkParams <- function(fire) {
     standInventory_LandR = list(standReplacingTypes = "wildfire"))
 }
 
-## Before simInit: fireSense lists and reads its fit ledgers on Google Drive. The folders are public:
-## no sign-in, googledrive's public API key (drive_deauth()); no token is created or read.
-fireSetup <- function(fire) {
-  if (identical(fire, "fireSense")) googledrive::drive_deauth()
-  invisible(NULL)
+## Before simInit, on setupProject()'s output `out` (returns it): for fireSense,
+## - its fit ledgers on Google Drive are public: no sign-in, googledrive's public API key
+##   (drive_deauth()); no token is created or read;
+## - fireSense_ELFs needs `studyArea_fireSense` (area of interest plus a buffer, within `studyArea`).
+##   The study area here is the management unit itself, so it is passed unbuffered: fires that would
+##   spread in from outside the unit are not simulated.
+fireSetup <- function(out) {
+  if (identical(out$.fire, "fireSense")) {
+    googledrive::drive_deauth()
+    out$studyArea_fireSense <- terra::vect(out$studyArea)
+  }
+  out
 }
 
 ## The fire modules' place in the init order: after the vegetation, harvest and framework modules
