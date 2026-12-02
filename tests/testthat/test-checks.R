@@ -683,3 +683,45 @@ test_that("reforestation() refuses a grid of another geometry and a zone layer n
   file.rename(file.path(dir, "harvestConstraintZones2.tif"), file.path(dir, "harvestConstraintZones.tif"))
   expect_error(reforestation(dir), "layer named \"all\"")
 })
+
+## ---- scripts/check-2c.R ----
+
+test_that("scripts/check-2c.R runs on completed runs without maxShareBelowAge rules", {
+  ## the reforestationRun() fixture with no rules (header only; the zones stay), and the files the script reads
+  ## besides (planned_, applied_ with removedB, massBalance_), as the ws3 run and the simple rerun
+  root <- tempfile("check2c_")
+  runFolder <- function(run) {
+    d <- reforestationRun()
+    rules <- data.table::fread(file.path(d, "harvestConstraintRules.csv"))
+    data.table::fwrite(rules[0], file.path(d, "harvestConstraintRules.csv"))
+    for (y in 2025:2028) {
+      f <- file.path(d, "disturbanceTable", sprintf("applied_%d.csv", y))
+      a <- data.table::fread(f, colClasses = c(type = "character"))
+      a[, removedB := rep(1000, .N)]
+      if (!nrow(a)) a <- data.table::data.table(year = integer(), pixelIndex = integer(),
+                                                type = character(), removedB = numeric())
+      data.table::fwrite(a, f)
+      data.table::fwrite(a[, c("year", "pixelIndex", "type")],
+                         file.path(d, "disturbanceTable", sprintf("planned_%d.csv", y)))
+      data.table::fwrite(data.table::data.table(year = y, removedB_total = 0, deltaB = 0, relDiff = 0),
+                         file.path(d, "disturbanceTable", sprintf("massBalance_%d.csv", y)))
+    }
+    dest <- file.path(root, run, "TSA40", "clearcut_R100", "natural", "rep1")
+    dir.create(dirname(dest), recursive = TRUE)
+    file.rename(d, dest)
+  }
+  runFolder("ws")
+  runFolder("simple")
+  projectDir <- normalizePath(testthat::test_path("..", ".."))
+  log <- tempfile(fileext = ".log")
+  status <- withr::with_dir(projectDir, system2(
+    "Rscript", c("--no-init-file", "scripts/check-2c.R", root, "ws", "simple"),
+    stdout = log, stderr = log, env = paste0("R_LIBS=", paste(.libPaths(), collapse = ":"))))
+  out <- readLines(log)
+  expect_identical(status, 0L, info = paste(utils::tail(out, 30), collapse = "\n"))
+  expect_identical(sum(grepl("no maxShareBelowAge rules: no age-only comparison", out)), 2L)
+  expect_true(file.exists(file.path(root, "ws", "reforestation.csv")))
+  expect_true(file.exists(file.path(root, "simple", "reforestation.csv")))
+  expect_identical(data.table::fread(file.path(root, "ws", "reforestation.csv"))[zone == "all"]$cumEvents,
+                   c(2L, 3L, 4L))
+})

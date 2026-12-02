@@ -55,6 +55,10 @@ zoneSharesWith <- function(d, edit) {
 
 ## zone shares by cohort age only (the yearsSinceDisturbance column dropped), against `zs`
 ageOnlyComparison <- function(d, zs, run) {
+  if (!nrow(zs)) {  # no maxShareBelowAge rule: nothing to compare
+    cat("no maxShareBelowAge rules: no age-only comparison\n")
+    return(invisible(NULL))
+  }
   zsA <- zoneSharesWith(d, function(inv, y) {
     if ("yearsSinceDisturbance" %in% names(inv)) inv[, yearsSinceDisturbance := NULL]
     inv
@@ -142,7 +146,7 @@ samePlannedRows(W, wsRef, "Run W")
 planYears <- as.integer(sub("^ws3HarvestSchedule_year([0-9]+)\\.rds$", "\\1",
                             list.files(W, "^ws3HarvestSchedule_year[0-9]+\\.rds$")))
 lastPlan <- if (length(planYears)) max(planYears) else NA_integer_
-if (!is.na(lastPlan) && max(zs$year) > lastPlan) {
+if (!is.na(lastPlan) && nrow(zs) && max(zs$year) > lastPlan) {
   ap <- unique(rbindlist(lapply(disturbanceTableFiles(W, "applied"), fread, select = c("year", "pixelIndex"))))
   seen <- union(readRDS(file.path(W, sprintf("standInventory_year%d.rds", lastPlan)))$pixelIndex,
                 ap[year <= lastPlan]$pixelIndex)
@@ -179,7 +183,7 @@ reportReforestation <- function(d, run, label) {
   cat("\n==", label, ": reforestation (reforestation(); from the second year) ==\n")
   print(rf[zone == "all", list(year, newPixels, newArea_ha = round(newArea_ha, 1), events,
                                cumPixels, cumArea_ha = round(cumArea_ha), cumEvents)])
-  print(rf[year == max(year), list(zone, cumPixels, cumArea_ha = round(cumArea_ha), cumEvents)])
+  if (nrow(rf)) print(rf[year == max(year), list(zone, cumPixels, cumArea_ha = round(cumArea_ha), cumEvents)])
   fwrite(rf, file.path(root, run, "reforestation.csv"))
 }
 reportReforestation(W, wsRun, "Run W")
