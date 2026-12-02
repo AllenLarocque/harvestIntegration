@@ -43,7 +43,7 @@ plannerModules <- function(planner) {
   switch(checkPlanner(planner),
          simple = "AllenLarocque/simpleHarvestPlanning@6fdb49944cdc31a0d50615cfe169f630b519450f",
          ws3 = c("AllenLarocque/biomass_yieldTablesWS3@9c874a8a8bcad7f6d7a99e162f6218aec1faced5",
-                 "AllenLarocque/biomass_ws3Harvest@30f170d3ca2ea874d9dfe3ff6450f3c6370133a3"))
+                 "AllenLarocque/biomass_ws3Harvest@ef774105c2de3b7e04fb226cb20e6302b1910989"))
 }
 
 ## The planner's first event of the simulation years, as spades(events = list(.stopBefore = ))
@@ -69,6 +69,45 @@ checkWs3Version <- function(version = ws3Version) {
          "reticulate found ", v, " in ", reticulate::py_config()$python, ". Install ws3==", version,
          " in that environment or point reticulate at one that has it.", call. = FALSE)
   invisible(v)
+}
+
+## Stops on settings the ws3 planner does not honour, so a run is never labelled with a treatment it
+## did not get: ws3 plans whole-pixel clearcuts (.harvestType must be "clearcut") and, in this
+## project, reads its stands from standInventory (.standInventory must be TRUE). No check for the
+## simple planner, which honours both.
+checkPlannerSettings <- function(planner, harvestType, standInventory) {
+  if (checkPlanner(planner) != "ws3") return(invisible(TRUE))
+  if (!identical(harvestType, "clearcut"))
+    stop('.planner "ws3" plans whole-pixel clearcuts only: set .harvestType = "clearcut" (got ',
+         deparse(harvestType), ")", call. = FALSE)
+  if (!isTRUE(standInventory))
+    stop('.planner "ws3" reads its stands from standInventory in this project: set ',
+         ".standInventory = TRUE (got ", deparse(standInventory), ")", call. = FALSE)
+  invisible(TRUE)
+}
+
+## The run settings for the manifest, plus what the planner actually uses of them: rotationAgeUsed
+## is .rotationAge for the simple planner (its Hanzlik rotation) and NA for ws3, which ignores it
+## (ws3's harvest level comes from its objective, the yield curves and the harvestConstraints rules;
+## .rotationAge then only names the output folder)
+effectivePlannerSettings <- function(settings, planner) {
+  ws3 <- checkPlanner(planner) == "ws3"
+  c(settings, list(rotationAgeUsed = if (ws3) NA else settings[["rotationAge"]],
+                   plannerNote = if (ws3)
+                     "ws3: whole-pixel clearcuts from standInventory; rotationAge not used (output folder name only)"
+                   else "simple: Hanzlik cut with rotationAge"))
+}
+
+## Stops if Python has already started without PYTHONHASHSEED=0: the hash seed is read when Python
+## starts, so setting it later (e.g. a second source("global.R") in one session) would silently have
+## no effect and the run would not be reproducible. `started` and `hashRandomization` are for tests.
+checkPythonHashSeed <- function(started = function() reticulate::py_available(initialize = FALSE),
+                                hashRandomization = function()
+                                  reticulate::py_to_r(reticulate::import("sys")$flags$hash_randomization)) {
+  if (isTRUE(started()) && !identical(as.integer(hashRandomization()), 0L))
+    stop("Python has already started in this R session without PYTHONHASHSEED=0, so the ws3 run would ",
+         "not be reproducible. Start a fresh R session (Rscript global.R).", call. = FALSE)
+  invisible(TRUE)
 }
 
 checkPlanner <- function(planner) {

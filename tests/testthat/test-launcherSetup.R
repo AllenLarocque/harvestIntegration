@@ -68,10 +68,10 @@ test_that("global.R checks the ws3 version only in a run, not in setup-only mode
   oldHash <- Sys.getenv("PYTHONHASHSEED", unset = NA)
   on.exit(if (is.na(oldHash)) Sys.unsetenv("PYTHONHASHSEED") else Sys.setenv(PYTHONHASHSEED = oldHash),
           add = TRUE)
-  checks <- function(doRun) {
+  checks <- function(doRun, out = list(.planner = "ws3", .harvestType = "clearcut", .standInventory = TRUE)) {
     env <- new.env()
     env$calls <- 0L
-    env$out <- list(.planner = "ws3")
+    env$out <- out
     env$doRun <- doRun
     env$ws3Version <- ws3Version
     env$`::` <- function(pkg, name) function(...) invisible(NULL)
@@ -81,4 +81,41 @@ test_that("global.R checks the ws3 version only in a run, not in setup-only mode
   }
   expect_identical(checks(FALSE), 0L)
   expect_identical(checks(TRUE), 1L)
+  ## the startup guard: settings ws3 does not honour stop before Python is set up, run or not
+  for (doRun in c(FALSE, TRUE)) {
+    expect_error(checks(doRun, list(.planner = "ws3", .harvestType = "partial", .standInventory = TRUE)),
+                 'plans whole-pixel clearcuts only: set .harvestType = "clearcut"')
+    expect_error(checks(doRun, list(.planner = "ws3", .harvestType = "clearcut", .standInventory = FALSE)),
+                 "set .standInventory = TRUE")
+  }
+})
+
+test_that("checkPlannerSettings() checks only the ws3 planner; the manifest records what the planner uses", {
+  expect_true(checkPlannerSettings("ws3", "clearcut", TRUE))
+  expect_true(checkPlannerSettings("simple", "partial", FALSE))
+  expect_error(checkPlannerSettings("ws3", "partial", TRUE), ".harvestType")
+  expect_error(checkPlannerSettings("ws3", NA_character_, TRUE), ".harvestType")
+  expect_error(checkPlannerSettings("ws3", "clearcut", NA), ".standInventory")
+  expect_error(checkPlannerSettings("WS3", "clearcut", TRUE), ".planner must be")
+  st <- list(unit = "TSA40", rotationAge = 100, planner = "ws3")
+  ws3 <- effectivePlannerSettings(st, "ws3")
+  expect_identical(ws3[names(st)], st)
+  expect_identical(ws3$rotationAgeUsed, NA)
+  expect_match(ws3$plannerNote, "rotationAge not used")
+  simple <- effectivePlannerSettings(modifyList(st, list(planner = "simple")), "simple")
+  expect_identical(simple$rotationAgeUsed, 100)
+  ## the manifest takes them as single values
+  source(testthat::test_path("..", "..", "R", "checks.R"), local = TRUE)
+  tmp <- tempfile("manifest")
+  writeRunManifest(tmp, 2025, 2035, settings = ws3)
+  m <- readRunManifest(tmp)
+  expect_identical(m$rotationAge, "100")
+  expect_identical(m$rotationAgeUsed, "NA")
+})
+
+test_that("checkPythonHashSeed() stops only when Python started without PYTHONHASHSEED=0", {
+  expect_true(checkPythonHashSeed(started = function() FALSE, hashRandomization = function() stop("not called")))
+  expect_true(checkPythonHashSeed(started = function() TRUE, hashRandomization = function() 0L))
+  expect_error(checkPythonHashSeed(started = function() TRUE, hashRandomization = function() 1L),
+               "already started in this R session without PYTHONHASHSEED=0")
 })
