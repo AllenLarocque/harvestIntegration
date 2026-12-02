@@ -518,16 +518,22 @@ Zone shares (`checkZoneShares()`, 20 years per zone):
 
 - Within the first plan and at the second plan's start the caps hold: 33 of 33 rows `ok` for
   2025–2035 (visualQuality_R 2.56% in 2035, where run W had 3.002%). The second plan counts the earlier
-  cuts: it cuts 36 ha in visualQuality_R in 2035–2044 (run W's second plan, at the old pin, would have
-  taken the zone above 4%).
+  cuts: it cuts 48 ha in visualQuality_R, spread over 2035–2039 (12, 12, 12, 6 and 6 ha) instead of
+  in 2035 alone, and none in 2040–2044 (run W's second plan, at the old pin, would have taken the
+  zone above 4%).
 - The caps do not hold in 2036–2043, and the cause is not the plan's cuts: in 2036, pixels the 2035
   plan did not hold (no inventory row then) and that were never cut enter the inventory with young
   cohorts (age 11 in 2036): 32 such pixels (193 ha) in visualQuality_R, about 2 000 ha in
   visualQuality_PR, 25 580 pixels in the 2044 inventory over the whole unit. `checkZoneShares()`
   counts them in the zone and as young; no plan can foresee them. On the pixels the 2035 plan could
   see (its inventory, the cut cells, and later cuts) every zone stays under its cap in every year
-  (`zoneSharesPlanPopulation.csv`, last column above). The 2044 drop (visualQuality_R 0.5%) is the
-  same cohorts and the 2025 cuts reaching 19 years.
+  (`zoneSharesPlanPopulation.csv`, last column above).
+- The 2044 drop (visualQuality_R 0.5%) is mainly an artefact of the inventory ages: every cut cell
+  that has regenerated re-enters the inventory in 2036 at age 11, whatever its cut year, and from
+  then on `checkZoneShares()` takes its inventory age, so in 2044 all of them count as 19 (no longer
+  young) although those cut after 2025 are younger since their cut. The 2044 young shares are
+  therefore understated. The 2035–2043 rows are unaffected (all those cells count as young there
+  either way); the new cohorts above reaching 19 add to the drop.
 - So, across plans, ws3 holds the caps on the area it plans; area that becomes young forest after a
   plan without being cut by it (here regeneration on unstocked pixels) can push a zone over its cap
   until the next plan, which then sees it (and closes the zone if it is over). Holding the caps

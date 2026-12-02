@@ -42,11 +42,14 @@ perYear <- perYearOf(W, "W")
 if (file.exists(runManifestFile(B))) perYear <- merge(perYear, perYearOf(B, "B"), by = "year", all = TRUE)
 cat("\n== Per year (true ha; removed biomass in t) ==\n")
 print(perYear)
-cat("\nTotals 2025-", max(perYear$year), ": W ", round(sum(perYear$W_area_ha)), " ha, ",
-    round(sum(perYear$W_removed_t)), " t",
-    if ("B_area_ha" %in% names(perYear))
-      paste0("; B ", round(sum(perYear$B_area_ha)), " ha, ", round(sum(perYear$B_removed_t)), " t"),
-    "\n", sep = "")
+## each run's totals over its own years (the merged table is NA where a run has no year)
+runTotal <- function(label) {
+  a <- perYear[[paste0(label, "_area_ha")]]
+  keep <- !is.na(a)
+  paste0(label, " ", min(perYear$year[keep]), "-", max(perYear$year[keep]), ": ", round(sum(a[keep])), " ha, ",
+         round(sum(perYear[[paste0(label, "_removed_t")]][keep])), " t")
+}
+cat("\nTotals: ", runTotal("W"), if ("B_area_ha" %in% names(perYear)) paste0("; ", runTotal("B")), "\n", sep = "")
 fwrite(perYear, file.path(root, wsRun, "perYear.csv"))
 
 cat("\n== Run W: planned = applied, mass balance, no-harvest zones ==\n")
@@ -69,9 +72,10 @@ if (any(!zs$ok)) print(zs[ok == FALSE, list(year, zoneLayer, youngShare, maxShar
 ## could see (in the inventory of its year, or cut by then) and the pixels cut later. Pixels that
 ## first enter the inventory after that plan (cohorts established later on pixels it did not hold)
 ## are left out; the difference to the table above is their effect.
-lastPlan <- max(as.integer(sub("^ws3HarvestSchedule_year([0-9]+)\\.rds$", "\\1",
-                               list.files(W, "^ws3HarvestSchedule_year[0-9]+\\.rds$"))))
-if (is.finite(lastPlan) && max(zs$year) > lastPlan) {
+planYears <- as.integer(sub("^ws3HarvestSchedule_year([0-9]+)\\.rds$", "\\1",
+                            list.files(W, "^ws3HarvestSchedule_year[0-9]+\\.rds$")))
+lastPlan <- if (length(planYears)) max(planYears) else NA_integer_
+if (!is.na(lastPlan) && max(zs$year) > lastPlan) {
   tmp <- file.path(tempfile("planPopulation"))
   dir.create(tmp)
   for (f in c(basename(runManifestFile(W)), "harvestConstraintRules.csv", "harvestConstraintZones.tif",
@@ -95,6 +99,11 @@ if (is.finite(lastPlan) && max(zs$year) > lastPlan) {
   cat("pixels in the", max(zs$year), "inventory that the", lastPlan, "plan did not hold and that were never cut:",
       length(newPx), "\n")
   fwrite(zsP, file.path(root, wsRun, "zoneSharesPlanPopulation.csv"))
+  ## remove the temporary folder: the links first (never their targets), then the copies
+  links <- file.path(tmp, c(basename(runManifestFile(W)), "harvestConstraintRules.csv",
+                            "harvestConstraintZones.tif", "disturbanceTable"))
+  file.remove(links[nzchar(Sys.readlink(links))])
+  unlink(tmp, recursive = TRUE)
 }
 
 ## the same for the simple planner (the rerun of run B's settings)
