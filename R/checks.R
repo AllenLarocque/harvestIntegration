@@ -499,6 +499,48 @@ checkZoneShares <- function(outputPath) {
   data.table::rbindlist(c(list(empty), res))
 }
 
+## Two checkZoneShares() tables of one run side by side, `zs` (young clock min(age,
+## yearsSinceDisturbance)) and `zsAgeOnly` (the same inventories without yearsSinceDisturbance):
+## joined by year, zoneLayer and ruleID, so a zone with several maxShareBelowAge rules pairs each rule
+## with itself. Returns a data.table: year, zoneLayer, ruleID, belowAge, share, ok, shareAgeOnly,
+## okAgeOnly. Stops if either table has a year, zone and rule more than once, or if the two tables do
+## not hold the same year, zone and rule keys.
+compareZoneSharesByClock <- function(zs, zsAgeOnly) {
+  key <- c("year", "zoneLayer", "ruleID")
+  for (t in list(zs, zsAgeOnly))
+    if (anyDuplicated(t[, key, with = FALSE]))
+      stop("compareZoneSharesByClock(): a year, zone and rule appear more than once", call. = FALSE)
+  a <- zs[, list(year, zoneLayer, ruleID, belowAge, share = youngShare, ok)]
+  b <- zsAgeOnly[, list(year, zoneLayer, ruleID, shareAgeOnly = youngShare, okAgeOnly = ok)]
+  m <- merge(a, b, by = key, all = TRUE)
+  if (anyNA(m$ok) || anyNA(m$okAgeOnly))
+    stop("compareZoneSharesByClock(): the two tables do not hold the same years, zones and rules",
+         call. = FALSE)
+  m
+}
+
+## Whether two completed runs planned the same rows: TRUE when both have a planned_<year>.csv for
+## every year of their run, for the same years, and the files are identical byte for byte; FALSE when
+## the years or a file differ; NA, with the reason in attribute "reason", when either run has no
+## planned files, has not completed, or lacks a planned file for a year of its run.
+samePlannedRows <- function(outputPath, refPath) {
+  na <- function(why) structure(NA, reason = why)
+  files <- list()
+  for (d in c(outputPath, refPath)) {
+    yrs <- tryCatch(completedRunYears(d), error = function(e) NULL)
+    if (is.null(yrs)) return(na(paste("no completed run in", d)))
+    f <- list.files(file.path(d, "disturbanceTable"), "^planned_[0-9]+\\.csv$", full.names = TRUE)
+    if (!length(f)) return(na(paste("no planned files in", d)))
+    fy <- as.integer(sub("^planned_([0-9]+)\\.csv$", "\\1", basename(f)))
+    if (length(setdiff(yrs, fy)))
+      return(na(paste("planned files missing for years", paste(setdiff(yrs, fy), collapse = ", "),
+                      "in", d)))
+    files[[length(files) + 1L]] <- stats::setNames(f[order(fy)], sort(fy))
+  }
+  identical(names(files[[1]]), names(files[[2]])) &&
+    all(unname(tools::md5sum(files[[1]])) == unname(tools::md5sum(files[[2]])))
+}
+
 ## ---- Reforestation ----
 
 ## Forest that appears during a run on pixels that had none and were not disturbed: in a completed

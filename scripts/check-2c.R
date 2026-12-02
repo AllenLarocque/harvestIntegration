@@ -4,7 +4,8 @@
 ## (planned and applied cells, harvested area and removed biomass per year, the ws3 run and run B),
 ## zoneShares.csv (checkZoneShares() of the ws3 run), zoneSharesAgeOnly.csv (the same with the
 ## inventories' yearsSinceDisturbance column dropped, i.e. the young clock by cohort age only),
-## zoneSharesPlanPopulation.csv (runs longer than one plan; below) and reforestation.csv
+## zoneSharesPlanPopulation.csv (runs longer than one plan; below), youngClockAtPlans.csv (the young
+## clock in the inventories of the plan years) and reforestation.csv
 ## (reforestation()); and in [outputs]/[simpleRun]/: zoneShares.csv, zoneSharesAgeOnly.csv and
 ## reforestation.csv of the rerun. With [wsRef] and [simpleRef] (earlier runs of the same settings),
 ## it also says whether each run planned the same rows as its reference (planned_<year>.csv
@@ -64,14 +65,12 @@ ageOnlyComparison <- function(d, zs, run) {
     inv
   })
   fwrite(zsA, file.path(root, run, "zoneSharesAgeOnly.csv"))
-  m <- merge(zs[, list(year, zoneLayer, share = youngShare, ok)],
-             zsA[, list(year, zoneLayer, shareAgeOnly = youngShare, okAgeOnly = ok)],
-             by = c("year", "zoneLayer"))
-  cat("rows ok, young clock min(age, ysd) / age only, by zone:\n")
-  print(m[, list(ok = sum(ok), okAgeOnly = sum(okAgeOnly), rows = .N), by = "zoneLayer"])
+  m <- compareZoneSharesByClock(zs, zsA)   # by year, zone and rule
+  cat("rows ok, young clock min(age, ysd) / age only, by zone and rule:\n")
+  print(m[, list(ok = sum(ok), okAgeOnly = sum(okAgeOnly), rows = .N), by = c("zoneLayer", "ruleID")])
   diff <- m[abs(share - shareAgeOnly) > 1e-12]
   cat("zone-years whose share differs:", nrow(diff), "\n")
-  if (nrow(diff)) print(diff[, list(year, zoneLayer, share = round(share, 4),
+  if (nrow(diff)) print(diff[, list(year, zoneLayer, ruleID, share = round(share, 4),
                                     shareAgeOnly = round(shareAgeOnly, 4), ok, okAgeOnly)])
   inv <- readRDS(file.path(d, sprintf("standInventory_year%d.rds", max(zs$year))))
   if ("yearsSinceDisturbance" %in% names(inv))
@@ -80,14 +79,13 @@ ageOnlyComparison <- function(d, zs, run) {
         sum(inv$yearsSinceDisturbance < inv$age, na.rm = TRUE), "\n")
 }
 
-## whether run folder `d` planned the same rows as the reference run `ref` (byte-identical files)
-samePlannedRows <- function(d, ref, label) {
+## whether run folder `d` planned the same rows as the reference run `ref` (samePlannedRows():
+## byte-identical files for every run year; "unavailable" when either has no planned files or misses a year)
+reportSamePlannedRows <- function(d, ref, label) {
   if (is.na(ref)) return(invisible(NULL))
-  a <- disturbanceTableFiles(d, "planned")
-  b <- disturbanceTableFiles(runDir(ref), "planned")
-  same <- identical(names(a), names(b)) &&
-    all(unname(tools::md5sum(a)) == unname(tools::md5sum(b)))
-  cat(label, "planned the same rows as", ref, "in every year:", same, "\n")
+  same <- samePlannedRows(d, runDir(ref))
+  cat(label, "planned the same rows as", ref, "in every year:",
+      if (is.na(same)) paste0("unavailable (", attr(same, "reason"), ")") else same, "\n")
 }
 W <- runDir(wsRun)
 B <- runDir("check-2b-full")
@@ -137,7 +135,7 @@ cat("rows ok:", sum(zs$ok), "of", nrow(zs), "; not ok but within one cell:", sum
     "; over by more than one cell:", sum(!zs$withinOneCell), "\n")
 if (any(!zs$ok)) print(zs[ok == FALSE, list(year, zoneLayer, youngShare, maxShare, excess_ha, withinOneCell)])
 ageOnlyComparison(W, zs, wsRun)
-samePlannedRows(W, wsRef, "Run W")
+reportSamePlannedRows(W, wsRef, "Run W")
 
 ## Diagnostic for runs longer than one plan: the zone shares counting only the pixels the latest plan
 ## could see (in the inventory of its year, or cut by then) and the pixels cut later. Pixels that
@@ -163,6 +161,31 @@ if (!is.na(lastPlan) && nrow(zs) && max(zs$year) > lastPlan) {
   fwrite(zsP, file.path(root, wsRun, "zoneSharesPlanPopulation.csv"))
 }
 
+## The young clock in the inventories the ws3 plans read (plan years): per maxShareBelowAge rule, the
+## inventory rows in its zone, those with a yearsSinceDisturbance value, those young by
+## min(age, yearsSinceDisturbance) < belowAge, and those young by that clock but not by age alone
+rulesW <- fread(file.path(W, "harvestConstraintRules.csv"))[type %in% "maxShareBelowAge"]
+if (length(planYears) && nrow(rulesW)) {
+  zonesW <- terra::rast(file.path(W, "harvestConstraintZones.tif"))
+  clockAtPlans <- rbindlist(lapply(sort(planYears), function(y) {
+    inv <- readRDS(file.path(W, sprintf("standInventory_year%d.rds", y)))
+    ysd <- if ("yearsSinceDisturbance" %in% names(inv)) inv$yearsSinceDisturbance else rep(NA_integer_, nrow(inv))
+    clock <- youngClock(inv)
+    rbindlist(lapply(seq_len(nrow(rulesW)), function(k) {
+      inZ <- terra::values(zonesW[[rulesW$zoneLayer[k]]], mat = FALSE)[inv$pixelIndex] %in% 1
+      b <- rulesW$belowAge[k]
+      data.table(planYear = y, ruleID = rulesW$ruleID[k], belowAge = b,
+                 invRows = nrow(inv), invRowsWithYsd = sum(!is.na(ysd)),
+                 zoneRows = sum(inZ), zoneRowsWithYsd = sum(inZ & !is.na(ysd)),
+                 youngByClock = sum(inZ & !is.na(clock) & clock < b),
+                 youngByClockNotAge = sum(inZ & !is.na(clock) & clock < b & !(inv$age < b) %in% TRUE))
+    }))
+  }))
+  cat("\n== Run W: the young clock in the plan years' inventories ==\n")
+  print(clockAtPlans)
+  fwrite(clockAtPlans, file.path(root, wsRun, "youngClockAtPlans.csv"))
+}
+
 ## the same for the simple planner (the rerun of run B's settings)
 S <- runDir(simpleRun)
 if (file.exists(runManifestFile(S))) {
@@ -174,7 +197,7 @@ if (file.exists(runManifestFile(S))) {
   cat("rows ok:", sum(zsS$ok), "of", nrow(zsS), "; not ok but within one cell:",
       sum(!zsS$ok & zsS$withinOneCell), "; over by more than one cell:", sum(!zsS$withinOneCell), "\n")
   ageOnlyComparison(S, zsS, simpleRun)
-  samePlannedRows(S, simpleRef, "Rerun of run B")
+  reportSamePlannedRows(S, simpleRef, "Rerun of run B")
 }
 
 ## reforestation (new forest on pixels without forest and undisturbed in the run), each run
