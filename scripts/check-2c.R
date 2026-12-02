@@ -3,12 +3,14 @@
 ## tables and writes, in [outputs]/check-2c-ws3/: perYear.csv (planned and applied cells, harvested
 ## area and removed biomass per year, both runs) and zoneShares.csv (checkZoneShares() of the ws3
 ## run); and zoneShares.csv in [outputs]/check-2c-simple/ (checkZoneShares() of the rerun of run B's
-## settings, which saves the yearly inventory and plans the same rows as run B).
+## settings, which saves the yearly inventory and plans the same rows as run B); and reforestation.csv
+## (reforestation(): new forest pixels per year and zone) in each of the two run folders.
 ## Usage, from the project folder (needs data.table and terra on the library path, e.g. a library
 ## with testthat as for the tests):
-##   Rscript --no-init-file scripts/check-2c.R [outputs] [wsRun]
+##   Rscript --no-init-file scripts/check-2c.R [outputs] [wsRun] [simpleRun]
 ## [wsRun] is the ws3 run's folder under [outputs] (default "check-2c-ws3"; "check-2c-ws3-2044" for
-## run W2, 2025-2044); perYear.csv and zoneShares.csv are written there.
+## run W2, 2025-2044); perYear.csv, zoneShares.csv and reforestation.csv are written there.
+## [simpleRun] is the folder of the simple planner's rerun (default "check-2c-simple").
 ## The run folders (under [outputs], default "outputs"):
 ##   check-2c-ws3/   run W: .planner <- "ws3" (scripts/runMeasured.sh, then scripts/saveRunObjects.R)
 ##   check-2b-full/  run B: the defaults (simpleHarvestPlanning)
@@ -16,6 +18,7 @@
 args <- commandArgs(TRUE)
 root <- if (length(args)) args[1] else "outputs"
 wsRun <- if (length(args) > 1) args[2] else "check-2c-ws3"
+simpleRun <- if (length(args) > 2) args[3] else "check-2c-simple"
 suppressPackageStartupMessages(library(data.table))
 source(file.path("R", "checks.R"))
 
@@ -107,16 +110,28 @@ if (!is.na(lastPlan) && max(zs$year) > lastPlan) {
 }
 
 ## the same for the simple planner (the rerun of run B's settings)
-S <- runDir("check-2c-simple")
+S <- runDir(simpleRun)
 if (file.exists(runManifestFile(S))) {
   cat("\n== Rerun of run B (simpleHarvestPlanning): zone shares (checkZoneShares) ==\n")
   zsS <- checkZoneShares(S)
   print(zsS[, list(year, zoneLayer, youngShare = round(youngShare, 4), maxShare, ok, withinOneCell,
                    excess_ha = round(excess_ha, 1), cutArea_ha = round(cutArea_ha, 1))])
-  fwrite(zsS, file.path(root, "check-2c-simple", "zoneShares.csv"))
+  fwrite(zsS, file.path(root, simpleRun, "zoneShares.csv"))
   cat("rows ok:", sum(zsS$ok), "of", nrow(zsS), "; not ok but within one cell:",
       sum(!zsS$ok & zsS$withinOneCell), "; over by more than one cell:", sum(!zsS$withinOneCell), "\n")
 }
+
+## reforestation (new forest on pixels without forest and undisturbed in the run), each run
+reportReforestation <- function(d, run, label) {
+  rf <- reforestation(d)
+  cat("\n==", label, ": reforestation (reforestation(); from the second year) ==\n")
+  print(rf[zone == "all", list(year, newPixels, newArea_ha = round(newArea_ha, 1), events,
+                               cumPixels, cumArea_ha = round(cumArea_ha), cumEvents)])
+  print(rf[year == max(year), list(zone, cumPixels, cumArea_ha = round(cumArea_ha), cumEvents)])
+  fwrite(rf, file.path(root, run, "reforestation.csv"))
+}
+reportReforestation(W, wsRun, "Run W")
+if (file.exists(runManifestFile(S))) reportReforestation(S, simpleRun, "Rerun of run B")
 
 ## ws3's planned volume per period (m3, from its own yield curves and areas)
 for (f in list.files(W, "^ws3HarvestSchedule_year[0-9]+\\.rds$", full.names = TRUE)) {
