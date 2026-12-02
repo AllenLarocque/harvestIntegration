@@ -716,6 +716,53 @@ None of the rows over its cap is within one cell. On the pixels the 2045 plan co
 - Reforestation has a second step in 2046 (LandR's regeneration every 10 years): 9 067 more pixels.
   It does not push a zone over its cap here.
 
+## Results: a second study area, Kamloops TSA (TSA 11)
+
+The same project on the Kamloops Timber Supply Area (`TSA_NUMBER` 11 in the BC Data Catalogue,
+2.77 Mha), with no change to the modules other than two species rows in biomass_yieldTablesWS3's
+Boudewyn lookup (western redcedar `Thuj_pli`, CANFI 702, and western hemlock `Tsug_het`, CANFI 402;
+TSA 40 has neither). Seed 1, natural regeneration, otherwise the defaults:
+
+```sh
+scripts/runMeasured.sh logs/run-tsa11-ws3-2050.log '.unit <- "TSA11"; .planner <- "ws3"; .endYear <- 2050; outputRoot <- "outputs/tsa11-ws3-2050"; source("global.R"); source("scripts/saveRunObjects.R")'
+scripts/runMeasured.sh logs/run-tsa11-simple-2035.log '.unit <- "TSA11"; .planner <- "simple"; .endYear <- 2035; outputRoot <- "outputs/tsa11-simple-2035"; source("global.R"); source("scripts/saveRunObjects.R")'
+Rscript --no-init-file scripts/check-run.R outputs/tsa11-ws3-2050/TSA11/clearcut_R100/natural/rep1 logs/run-tsa11-ws3-2050.log
+Rscript --no-init-file scripts/check-run.R outputs/tsa11-simple-2035/TSA11/clearcut_R100/natural/rep1 logs/run-tsa11-simple-2035.log
+```
+
+`scripts/check-run.R` runs the standard checks of `R/checks.R` on one run folder of any unit and
+planner.
+
+Kamloops' LandR species are `Pseu_men`, `Abie_las`, `Pinu_con`, `Thuj_pli`, `Pice_eng_gla`,
+`Pice_eng`, `Popu_tre`, `Tsug_het` and `Betu_pap` (by leading-species pixels in 2025; 338 427
+inventory rows). The THLB is the official THLB of TSA 11 (923 898 ha rasterised, 157 873 cells);
+other units' official THLB inside the study area is less than 1 400 ha in total and not on the grid.
+
+| | ws3, 2025–2050 | simple, 2025–2035 |
+|---|---|---|
+| Planned = applied cells, every year | yes | yes |
+| Mass balance, largest yearly `relDiff` | 0 | 0 |
+| Planned cells in no-harvest zones | 0 | 0 |
+| Zone shares (`checkZoneShares()`), rows `ok` | 92 of 104 (12 over by more than one cell, below) | 38 of 44 (visualQuality_R over from 2030, 6.1% in 2035) |
+| Zone shares on the pixels each plan could see | 104 of 104 | |
+| Reforestation, cumulative | 21 160 pixels, 124 148 ha (16 974 pixels in 2036, 4 186 in 2046) | 0 (LandR's first regeneration step is in 2036) |
+| Harvested area; per year | 286 740 ha; 8 041–15 308 ha | 92 792 ha; 8 251–9 025 ha |
+| Removed biomass | 51.0 Mt | 15.0 Mt |
+| ws3 plan events 2025 / 2035 / 2045 | 626 s / 763 s / 974 s; each solved | |
+| Wall time, peak memory | 65 min, 18.9 GB (inits partly cached) | 36 min, 24.2 GB (inits recomputed) |
+
+- The ws3 rows over a cap are visualQuality_R in 2036–2038 and 2046–2048 (up to 6.6% against 3%)
+  and visualQuality_PR in 2036–2039 (up to 12.1% against 10%), the years after a plan. They come
+  from cohorts LandR establishes after the plan (pixels that enter the inventory then, young), not
+  from the cut: on the pixels each plan could see, every zone holds its cap in every year (largest
+  shares 2.2%, 7.3%, 16.6% and 14.4%). This is the ingrowth effect of TSA 40's runs W2–W4.
+- The simple planner turns share caps into a rotation age and does not enforce them, as on TSA 40.
+- 50 cells of the 2025 plan (2–11 a year in 2026–2034) were not harvested because their cohorts had
+  all died by their year (biomass_ws3Harvest's "no cohorts" skip); TSA 40 had none.
+- The first attempt, with nothing cached, took 54 min to the end of the inits and peaked at 39.4 GB (the data preparation and
+  the official THLB downloads of 12 units, 21 min); each ws3 plan takes 10 to 16 minutes here
+  against about 80 s on TSA 40.
+
 ## Modules
 
 Modules are git submodules in `modules/`, each pinned to a commit (`useGit = "sub"` in
@@ -763,7 +810,8 @@ it the harvest would be removed twice.
 
 - The timber harvesting land base and the harvest constraints (`harvestConstraints_BC`) are BC data,
   so the project runs in BC only. The study area enters only through `global.R`.
-- The first study area is TSA 40.
+- The first study area is TSA 40; the second is TSA 11 (Kamloops), see its results above.
+- The example prescription `pl70sx30` plants `Pice_gla`, which is not in TSA 11's species list.
 
 ## Tests
 
