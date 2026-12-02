@@ -119,3 +119,22 @@ test_that("checkPythonHashSeed() stops only when Python started without PYTHONHA
   expect_error(checkPythonHashSeed(started = function() TRUE, hashRandomization = function() 1L),
                "already started in this R session without PYTHONHASHSEED=0")
 })
+
+test_that("checkPackageVersion() accepts the installed version and names both versions otherwise", {
+  v <- as.character(utils::packageVersion("testthat"))
+  expect_identical(checkPackageVersion("testthat", v), v)
+  expect_error(checkPackageVersion("testthat", "0.0.1"),
+               paste0("testthat 0.0.1 is required .*installed version is ", v))
+  expect_error(checkPackageVersion("noSuchPackageXYZ", "1.0"), "installed version is none")
+})
+
+test_that("global.R checks integrationSchemas after setupProject() against the version of its pin", {
+  lines <- readLines(testthat::test_path("..", "..", "global.R"))
+  pin <- grep('"AllenLarocque/integrationSchemas@[0-9a-f]{40}', lines, value = TRUE)
+  expect_length(pin, 1)
+  expect_identical(sub('^.*\\(>= ([0-9.]+)\\)".*$', "\\1", pin), integrationSchemasVersion)
+  check <- grep('^checkPackageVersion\\("integrationSchemas", integrationSchemasVersion\\)', lines)
+  expect_length(check, 1)
+  expect_gt(check, grep("setupProject\\(", lines)[1])
+  expect_lt(check, grep("simInit2\\(", lines)[1])
+})
