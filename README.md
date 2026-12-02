@@ -802,11 +802,11 @@ biomass and ws3's planned volume per year, THLB age classes, zone shares, time a
 | Zone-share rows within cap (of 78) | 70 | 62 |
 | Run time / peak memory | 41 min / 22 GB (empty cache) | 19 min / 20 GB |
 
-- Both hold the area. The simple planner is within 20 ha of the target every year. ws3 meets it
-  per 10-year period (98,409 ha planned and cut in 2025–2034, target 98,470 ha), but its spatial
-  allocation front-loads each period: about 10,400 ha in the first year down to about 9,000 ha in
-  the last. Within a year, the cells ws3 cuts can also differ from the planned area, since its
-  allocation rounds each development type and age to whole cells.
+- Both hold the area. The simple planner is within 20 ha of the target every year. ws3's plan
+  meets it exactly per 10-year period (98,470 ha), and the cut is close: 97,609 ha in 2025–2034
+  (−0.9 %). Its spatial allocation front-loads each period, though: about 10,400 ha in the first
+  year down to about 9,000 ha in the last. It rounds each development type and age to whole cells
+  a year, so the cut differs a little from the plan.
 - At the same area, ws3 removes 8 % more biomass, because it picks the stands with the most volume:
   it cuts the oldest forest first. Its THLB older than 140 years is a quarter of the simple
   planner's in 2035 and less than half in 2050. Young area (0–20 years, plus cut and not yet
