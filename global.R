@@ -93,16 +93,16 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
-              , "AllenLarocque/harvestConstraints_BC@acadf9ccc93bef1ff679d106e1ec5ebd469f851e"    # THLB and harvest-constraint zones and rules
+              , "AllenLarocque/harvestConstraints_BC@801e4db5997a9296c2986e540e5d6ae36d28c6bf"    # THLB and harvest-constraint zones and rules
               , "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26"         # growth
-              , "AllenLarocque/standInventory_LandR@20075192fb932fa36653c1fe4a9b4016060a1562"     # stand inventory, each year before the harvest
+              , "AllenLarocque/standInventory_LandR@3de072f1bca4d0a4f99091485da5efc4d857f262"     # stand inventory, each year before the harvest
               , "AllenLarocque/disturbanceApply_LandR@49141c682d32d673a8f9ba4b44020a280e08b328"   # apply: removes the planned biomass
               , "AllenLarocque/regenerate_LandR@70ed8c480399ff69a7992ee31e9ffb6fa5516755"         # replant: regenPrescriptions
               , plannerModules(.planner)),                                                        # plan (R/launcherSetup.R)
   times = list(start = startYear, end = .endYear),
   ## the project's own library; module reqdPkgs are added by setupProject
   packages = c("AllenLarocque/disturbanceTable@a38702bde0351b4797d037264fa85957de2a4647" # the disturbance table the chain shares
-               , "AllenLarocque/integrationSchemas@36550efbcc55660da17089c56a44509da4b50535 (>= 0.2.0)" # inventory, THLB, constraints schemas
+               , "AllenLarocque/integrationSchemas@ade0c04fc75f1fd20d6475f02e93b2a245fd1b68 (>= 0.3.0)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@development (>= 3.2.1.9053)"
                , "PredictiveEcology/timberSupply@development (>= 0.0.0.9005)" # bcManagementUnit(); as harvestConstraints_BC needs
                , "PredictiveEcology/LandR@development (>= 1.2.0.9064)"        # the SCANFI grid below
@@ -126,8 +126,8 @@ out <- SpaDES.project::setupProject(
                                  harvestPrescription = .prescription,
                                  useHarvestConstraints = TRUE,  # rotation ages and no-harvest zones from harvestConstraints
                                  useStandInventory = .standInventory),
-    ## inits not cached: they leave state a cached init cannot restore (the ws3 model, a Python object;
-    ## the yield-curve lookup tables loaded into the session)
+    ## not cached: they leave state a cached event cannot restore (the ws3 model, a Python object
+    ## biomass_ws3Harvest builds at its first plan; the yield-curve lookup tables loaded into the session)
     biomass_yieldTablesWS3 = list(.useCache = FALSE),
     biomass_ws3Harvest = list(.useCache = FALSE,
                               ws3BaseYear = as.integer(startYear), # ws3's period 0

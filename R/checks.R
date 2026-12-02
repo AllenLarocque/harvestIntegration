@@ -341,6 +341,40 @@ checkThlbReport <- function(thlbReport) {
 
 ## ---- Zone shares ----
 
+## The yearly inventory files of a run, standInventory_year<year>.rds for each of `runYears`
+## (global.R saves sim$standInventory each year); stops naming the years without one
+runInventoryFiles <- function(outputPath, runYears) {
+  invFiles <- file.path(outputPath, paste0("standInventory_year", runYears, ".rds"))
+  if (any(!file.exists(invFiles)))
+    stop("No standInventory_year<year>.rds in ", outputPath, " for ",
+         paste(runYears[!file.exists(invFiles)], collapse = ", "),
+         " (global.R saves the inventory each year)", call. = FALSE)
+  invFiles
+}
+
+## Reads one yearly inventory file; stops if it holds another year than `year` or has pixelIndex
+## values outside a grid of `nCell` cells (`gridName` names that grid in the message)
+readYearInventory <- function(file, year, nCell, gridName) {
+  inv <- readRDS(file)
+  if (nrow(inv) && !all(inv$year == year))
+    stop(basename(file), " holds the inventory of year(s) ",
+         paste(unique(inv$year), collapse = ", "), ", not ", year, call. = FALSE)
+  if (any(inv$pixelIndex < 1 | inv$pixelIndex > nCell))
+    stop(basename(file), " has pixelIndex values outside the grid of ", gridName, call. = FALSE)
+  inv
+}
+
+## The clock that decides whether an inventory row is young for the share rules: when `inv` has the
+## yearsSinceDisturbance column, the shorter of age and yearsSinceDisturbance, either one alone when
+## the other is NA (NA yearsSinceDisturbance: no disturbance recorded; NA age: no biomass); the age
+## otherwise. NA when both are NA (the caller counts that young).
+youngClock <- function(inv) {
+  age <- as.numeric(inv$age)
+  if (!"yearsSinceDisturbance" %in% names(inv)) return(age)
+  pmin(age, as.numeric(inv$yearsSinceDisturbance), na.rm = TRUE)
+}
+
+
 ## The young share of each zone with a `maxShareBelowAge` rule, in each year of a completed run,
 ## measured after that year's harvest. It measures; it changes nothing and stops on no exceedance.
 ## Reads, in <outputPath>: harvestConstraintRules.csv and harvestConstraintZones.tif (as
@@ -353,9 +387,15 @@ checkThlbReport <- function(thlbReport) {
 ## run's start that have no cohorts yet (they left the inventory). That is ws3's accounting: harvested
 ## area stays in its zone at age 0. A pixel's age after year y's harvest is 0 if it was clearcut in
 ## y, y - (year of its last clearcut) if it was clearcut earlier in the run and is not back in the
-## inventory, and its inventory age otherwise; NA inventory ages (no biomass) count as young. A
+## inventory, and its inventory age otherwise; NA inventory ages (no biomass) count as young (but see
+## yearsSinceDisturbance below). A
 ## pixel is young below `belowAge`, so a cleared pixel stops being young once the years since its
 ## clearcut reach `belowAge`; a pixel back in the inventory (regenerated) takes its inventory age.
+## When the inventory has the yearsSinceDisturbance column (integrationSchemas 0.3.0), an inventory
+## pixel's clock is min(age, yearsSinceDisturbance), NA yearsSinceDisturbance (no disturbance
+## recorded in the run) taking the age and an NA age taking yearsSinceDisturbance (youngClock()):
+## LandR re-creates regenerated cohorts in batches at one age, so cohort age can overstate the time
+## since a cut. Without the column, the age.
 ## A pixel cleared in year y counts in y (its inventory row is from before the harvest). Applied rows
 ## of other types (e.g. partial cuts) leave the inventory age.
 ## Returns a data.table, one row per rule and year, in year then rule order:
@@ -405,11 +445,7 @@ checkZoneShares <- function(outputPath) {
   if (length(absent))
     stop("zone layer(s) ", paste(absent, collapse = ", "), " of ", rulesFile, " not in ", zonesFile,
          call. = FALSE)
-  invFiles <- file.path(outputPath, paste0("standInventory_year", runYears, ".rds"))
-  if (any(!file.exists(invFiles)))
-    stop("No standInventory_year<year>.rds in ", outputPath, " for ",
-         paste(runYears[!file.exists(invFiles)], collapse = ", "),
-         " (global.R saves the inventory each year)", call. = FALSE)
+  invFiles <- runInventoryFiles(outputPath, runYears)
   cellHa <- cellArea_ha(zones)
   inZone <- lapply(stats::setNames(unique(rules$zoneLayer), unique(rules$zoneLayer)), function(z)
     terra::values(zones[[z]], mat = FALSE) %in% 1)
@@ -427,18 +463,13 @@ checkZoneShares <- function(outputPath) {
 
   res <- lapply(seq_along(runYears), function(i) {
     y <- runYears[i]
-    inv <- readRDS(invFiles[i])
-    if (nrow(inv) && !all(inv$year == y))
-      stop(basename(invFiles[i]), " holds the inventory of year(s) ",
-           paste(unique(inv$year), collapse = ", "), ", not ", y, call. = FALSE)
-    if (any(inv$pixelIndex < 1 | inv$pixelIndex > length(cellHa)))
-      stop(basename(invFiles[i]), " has pixelIndex values outside the grid of ", zonesFile, call. = FALSE)
-    age <- rep(NA_real_, length(cellHa))       # age after year y's harvest; NA = not in the model
+    inv <- readYearInventory(invFiles[i], y, length(cellHa), zonesFile)
+    age <- rep(NA_real_, length(cellHa))       # young clock after year y's harvest; NA = not in the model
     inModel <- logical(length(cellHa))
-    age[inv$pixelIndex] <- inv$age
+    age[inv$pixelIndex] <- youngClock(inv)
     inModel[inv$pixelIndex] <- TRUE
     young <- logical(length(cellHa))
-    young[inv$pixelIndex] <- is.na(inv$age)    # no biomass: young
+    young[inv$pixelIndex] <- is.na(age[inv$pixelIndex])  # no biomass (and no ysd): young
     if (any(cuts$year <= y)) {
       lastCut <- cuts[year <= y, list(last = max(year)), by = "pixelIndex"]
       ## cleared earlier and not back in the inventory, or cleared this year
@@ -466,4 +497,105 @@ checkZoneShares <- function(outputPath) {
     }))
   })
   data.table::rbindlist(c(list(empty), res))
+}
+
+## ---- Reforestation ----
+
+## Forest that appears during a run on pixels that had none and were not disturbed: in a completed
+## run, per year and zone, the pixels that are reforested that year. A pixel is reforested in year y
+## when it has a row in that year's inventory (standInventory_year<y>.rds: forested pixels with
+## cohorts), had none in any earlier year of the run, and had no applied row (applied_<year>.csv,
+## any type, any source) in any earlier year of the run. So regrowth after a harvest or other
+## disturbance in the run is not counted, nor are pixels of the first year's inventory. A pixel that
+## enters the inventory in year y and is disturbed in y counts as reforested in y: the inventory is
+## built before that year's disturbances, so it was new forest when it entered. The first year of
+## the run is the reference (every pixel is then "new"): the table starts at the second.
+## A reforestation event is an entry of a reforested pixel into the inventory (in the inventory in
+## y, not in y - 1) while it is still undisturbed (no applied row before y): its first entry, the
+## year it is reforested, and again each later re-entry after it left the inventory (its cohorts
+## died). So a never-disturbed pixel that leaves and comes back counts once more each time it comes
+## back, while it still counts once in cumPixels. A pixel of the first inventory that leaves and
+## re-enters is no event (it was never reforested), nor is one re-entering after a disturbance.
+## Zones: "all" (the whole grid) and each layer of harvestConstraintZones.tif (a pixel is in a zone
+## where the layer is 1; zones may overlap; a layer named "all" stops). Areas are true cell areas
+## (cellArea_ha()) of the grid: the zones file, or `grid` (a SpatRaster or a file path), which must
+## then have the zones file's geometry (terra::compareGeom()) when there is one.
+## Returns a data.table, one row per year (from the run's second year) and zone, in year then zone
+## order: year, zone, newPixels and newArea_ha (pixels reforested that year), events (reforestation
+## events that year), cumPixels and cumArea_ha (distinct pixels reforested since the start), cumEvents.
+## Stops if the run did not complete, if an inventory file of a run year is missing or holds another
+## year, if the applied files are not exactly the run's years, if a pixelIndex is outside the grid,
+## or if `grid` and the zones file differ in geometry.
+reforestation <- function(outputPath, grid = NULL) {
+  runYears <- completedRunYears(outputPath)
+  applied <- disturbanceTableFiles(outputPath, "applied")
+  checkRunYears(names(applied), runYears, "applied", outputPath)
+  invFiles <- runInventoryFiles(outputPath, runYears)
+  zonesFile <- file.path(outputPath, "harvestConstraintZones.tif")
+  zones <- NULL
+  if (is.null(grid)) {
+    if (!file.exists(zonesFile))
+      stop("reforestation: no harvestConstraintZones.tif in ", outputPath, "; give the run's grid as `grid`",
+           call. = FALSE)
+    zones <- terra::rast(zonesFile)
+    grid <- zones
+    gridName <- zonesFile
+  } else {
+    if (is.character(grid)) grid <- terra::rast(grid)
+    if (file.exists(zonesFile)) zones <- terra::rast(zonesFile)
+    gridName <- "the given grid"
+  }
+  cellHa <- cellArea_ha(grid[[1]])
+  nCell <- length(cellHa)
+  if (!is.null(zones) && !identical(grid, zones) &&
+      !isTRUE(terra::compareGeom(grid, zones, stopOnError = FALSE, messages = FALSE)))
+    stop("reforestation: ", zonesFile, " is not on the given grid", call. = FALSE)
+  if (!is.null(zones) && "all" %in% names(zones))
+    stop("reforestation: ", zonesFile, " has a layer named \"all\", the name of the whole-grid zone",
+         call. = FALSE)
+  inZone <- c(list(all = rep(TRUE, nCell)),
+              if (!is.null(zones)) lapply(stats::setNames(names(zones), names(zones)), function(z)
+                terra::values(zones[[z]], mat = FALSE) %in% 1))
+
+  ## first year of an applied row of each pixel
+  ap <- data.table::rbindlist(lapply(applied, data.table::fread, select = c("year", "pixelIndex")))
+  if (nrow(ap) && any(ap$pixelIndex < 1 | ap$pixelIndex > nCell))
+    stop("applied rows have pixelIndex values outside the grid of ", gridName, call. = FALSE)
+  firstDist <- rep(NA_integer_, nCell)
+  if (nrow(ap)) {
+    fd <- ap[, list(first = min(as.integer(year))), by = "pixelIndex"]
+    firstDist[fd$pixelIndex] <- fd$first
+  }
+
+  seen <- logical(nCell)        # in the inventory of an earlier year
+  prev <- logical(nCell)        # in the inventory of the year before
+  reforested <- logical(nCell)  # reforested in this or an earlier year
+  res <- vector("list", length(runYears))
+  for (i in seq_along(runYears)) {
+    y <- runYears[i]
+    now <- logical(nCell)
+    now[readYearInventory(invFiles[i], y, nCell, gridName)$pixelIndex] <- TRUE
+    if (i > 1) {
+      undisturbed <- is.na(firstDist) | firstDist >= y   # no applied row in an earlier year
+      newPx <- now & !seen & undisturbed
+      reforested <- reforested | newPx
+      event <- now & !prev & reforested & undisturbed
+      res[[i]] <- data.table::rbindlist(lapply(names(inZone), function(z) {
+        zn <- inZone[[z]]
+        data.table::data.table(year = as.integer(y), zone = z,
+                               newPixels = sum(newPx & zn), newArea_ha = sum(cellHa[newPx & zn]),
+                               events = sum(event & zn), cumPixels = sum(reforested & zn),
+                               cumArea_ha = sum(cellHa[reforested & zn]))
+      }))
+    }
+    seen <- seen | now
+    prev <- now
+  }
+  empty <- data.table::data.table(year = integer(), zone = character(), newPixels = integer(),
+                                  newArea_ha = numeric(), events = integer(), cumPixels = integer(),
+                                  cumArea_ha = numeric())
+  res <- data.table::rbindlist(c(list(empty), res))
+  ## events summed over the years, per zone (rows are in year order)
+  res[, cumEvents := cumsum(events), by = "zone"]
+  res[]
 }

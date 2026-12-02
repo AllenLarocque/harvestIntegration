@@ -494,3 +494,234 @@ test_that("checkZoneShares() stops on a missing applied file also when there is 
   file.remove(file.path(dir, "disturbanceTable", "applied_2025.csv"))
   expect_error(checkZoneShares(dir), "applied_<year>.csv .*years missing: 2025")
 })
+
+## ---- checkZoneShares(): the young clock with yearsSinceDisturbance ----
+
+## adds yearsSinceDisturbance to a year's inventory of a zoneSharesRun() folder: `ysd` is named by
+## pixelIndex; the other pixels get NA (no disturbance recorded since the run started)
+setYsd <- function(dir, year, ysd) {
+  f <- file.path(dir, sprintf("standInventory_year%d.rds", year))
+  inv <- readRDS(f)
+  inv[, yearsSinceDisturbance := NA_integer_]
+  inv[match(as.integer(names(ysd)), pixelIndex), yearsSinceDisturbance := as.integer(ysd)]
+  saveRDS(inv, f)
+}
+
+test_that("checkZoneShares(): young is min(age, yearsSinceDisturbance) < belowAge; NA ysd means age", {
+  dir <- zoneSharesRun()
+  ## 2026: pixel 3 (age 51) disturbed 5 years ago -> young; pixel 5 (age 51, NA) -> old; pixel 1
+  ## (age 6, ysd 40) -> young (the shorter clock); pixel 6 (age 51, ysd 25) -> old
+  setYsd(dir, 2025, c(`1` = 39L))
+  setYsd(dir, 2026, c(`1` = 40L, `3` = 5L, `6` = 25L))
+  zs <- checkZoneShares(dir)[zoneLayer == "vqoM"]
+  expect_equal(zs$youngArea_ha, c(2, 4), tolerance = 1e-6)  # 2025: 1, 2; 2026: 1, 2, 3, 4
+  expect_equal(zs$zoneArea_ha, c(7, 7), tolerance = 1e-6)
+})
+
+test_that("checkZoneShares(): a pixel aged 30 disturbed 5 years ago counts young", {
+  dir <- zoneSharesRun()
+  inv <- readRDS(file.path(dir, "standInventory_year2026.rds"))
+  inv[pixelIndex == 10L, age := 30]
+  saveRDS(inv, file.path(dir, "standInventory_year2026.rds"))
+  setYsd(dir, 2026, c(`10` = 5L))
+  zs <- checkZoneShares(dir)[zoneLayer == "vqoR" & year == 2026L]
+  expect_equal(zs$youngArea_ha, 2, tolerance = 1e-6)  # pixel 9 (cut in 2026) and pixel 10 (ysd 5)
+})
+
+test_that("checkZoneShares(): a cut pixel back in the inventory takes min(age, ysd); cleared pixels as before", {
+  ## pixel 2, cut in 2025, back in the 2026 inventory at age 30 with ysd 1: young (without the
+  ## column its age 30 wins, test above)
+  dir <- zoneSharesRun()
+  inv <- readRDS(file.path(dir, "standInventory_year2026.rds"))
+  inv <- rbind(inv, data.table::data.table(pixelIndex = 2L, standID = 2L, year = 2026L, age = 30,
+                                           leadingSpecies = "Pice_gla"), fill = TRUE)
+  saveRDS(inv, file.path(dir, "standInventory_year2026.rds"))
+  setYsd(dir, 2026, c(`2` = 1L))
+  zs <- checkZoneShares(dir)[zoneLayer == "vqoM" & year == 2026L]
+  expect_equal(zs$youngArea_ha, 3, tolerance = 1e-6)  # pixels 1, 2 and 4
+
+  ## the column present but all NA gives the same table as without it
+  dir <- zoneSharesRun()
+  ref <- checkZoneShares(dir)
+  setYsd(dir, 2025, integer(0))
+  setYsd(dir, 2026, integer(0))
+  expect_equal(checkZoneShares(dir), ref)
+})
+
+## ---- reforestation() ----
+
+## A completed 2025-2028 run on the zoneSharesRun() grid (1 ha cells; zones vqoM 1-8, vqoR 9-12,
+## protected 13-16). Inventories: 2025 pixels 1-7, 9-12; 2026 adds 8, 13 and 14 and loses 2;
+## 2027 loses 4, 5, 8, 9, 13 and adds 2 and 16; 2028 has 5, 8 and 13 back. Applied rows: 2025 a
+## clearcut on 2, a partial cut on 3 and a fire on 14 (not in the inventory); 2026 clearcuts on 4,
+## 9 and 13. So 8 and 13 are reforested in 2026 (14 was disturbed before), 16 in 2027; in 2028 8
+## re-enters (a new event: never disturbed), 13 re-enters after its 2026 cut (no event) and 5, of
+## the first inventory, re-enters (never reforested).
+reforestationRun <- function(grid = terra::rast(nrows = 4, ncols = 4, xmin = 1200000, xmax = 1200400,
+                                                ymin = 1300000, ymax = 1300400, crs = "EPSG:3005")) {
+  dir <- zoneSharesRun(grid)
+  setManifest(dir, endYear = 2028)
+  inv <- function(year, pixels)
+    data.table::data.table(pixelIndex = as.integer(pixels), standID = as.integer(pixels),
+                           year = as.integer(year), age = 10, leadingSpecies = "Pice_gla")
+  pix <- list(`2025` = c(1:7, 9:12), `2026` = c(1, 3:14), `2027` = c(1:3, 6, 7, 10:12, 14, 16),
+              `2028` = c(1:3, 5:8, 10:14, 16))
+  for (y in names(pix)) saveRDS(inv(y, pix[[y]]), file.path(dir, sprintf("standInventory_year%s.rds", y)))
+  applied <- function(year, pixels, type)
+    data.table::data.table(year = as.integer(year), pixelIndex = as.integer(pixels), type = type)
+  data.table::fwrite(applied(2025, c(2, 2, 3, 14), c("clearcut", "clearcut", "partial", "fire")),
+                     file.path(dir, "disturbanceTable", "applied_2025.csv"))
+  data.table::fwrite(applied(2026, c(4, 9, 13), "clearcut"),
+                     file.path(dir, "disturbanceTable", "applied_2026.csv"))
+  for (y in 2027:2028)
+    writeLines("year,pixelIndex,type", file.path(dir, "disturbanceTable", sprintf("applied_%d.csv", y)))
+  dir
+}
+
+test_that("reforestation() counts new forest pixels per year and zone, and reforestation events", {
+  rf <- reforestation(reforestationRun())
+  expect_s3_class(rf, "data.table")
+  expect_identical(names(rf), c("year", "zone", "newPixels", "newArea_ha", "events", "cumPixels",
+                                "cumArea_ha", "cumEvents"))
+  ## the first year is the reference: rows from the second year on, "all" then each zone layer
+  expect_identical(rf$year, rep(2026:2028, each = 4))
+  expect_identical(rf$zone, rep(c("all", "vqoM", "vqoR", "protected"), 3))
+  a <- rf[zone == "all"]
+  expect_identical(a$newPixels, c(2L, 1L, 0L))  # 8, 13; 16; none
+  expect_equal(a$newArea_ha, c(2, 1, 0), tolerance = 1e-6)
+  expect_identical(a$events, c(2L, 1L, 1L))     # 8 again in 2028
+  expect_identical(a$cumPixels, c(2L, 3L, 3L))
+  expect_equal(a$cumArea_ha, c(2, 3, 3), tolerance = 1e-6)
+  expect_identical(a$cumEvents, c(2L, 3L, 4L))
+  expect_identical(rf[zone == "vqoM"]$newPixels, c(1L, 0L, 0L))
+  expect_identical(rf[zone == "vqoM"]$cumEvents, c(1L, 1L, 2L))
+  expect_identical(rf[zone == "vqoR"]$cumEvents, c(0L, 0L, 0L))
+  expect_identical(rf[zone == "protected"]$newPixels, c(1L, 1L, 0L))  # 13; 16
+  expect_identical(rf[zone == "protected"]$cumEvents, c(1L, 2L, 2L))
+})
+
+test_that("reforestation() uses true cell areas", {
+  grid <- terra::rast(nrows = 4, ncols = 4, xmin = -120, xmax = -116, ymin = 50, ymax = 70,
+                      crs = "EPSG:4326")
+  rf <- reforestation(reforestationRun(grid))
+  cellHa <- terra::values(terra::cellSize(grid, unit = "ha", transform = TRUE), mat = FALSE)
+  expect_equal(rf[zone == "all"]$newArea_ha, c(sum(cellHa[c(8, 13)]), cellHa[16], 0))
+  expect_equal(rf[zone == "all" & year == 2028L]$cumArea_ha, sum(cellHa[c(8, 13, 16)]))
+})
+
+test_that("reforestation() refuses incomplete runs and missing or wrong yearly files", {
+  dir <- reforestationRun()
+  setManifest(dir, status = "running")
+  expect_error(reforestation(dir), "did not complete")
+
+  dir <- reforestationRun()
+  file.remove(file.path(dir, "standInventory_year2027.rds"))
+  expect_error(reforestation(dir), "standInventory_year<year>.rds .* for 2027")
+
+  dir <- reforestationRun()
+  file.remove(file.path(dir, "disturbanceTable", "applied_2028.csv"))
+  expect_error(reforestation(dir), "applied_<year>.csv .*years missing: 2028")
+
+  dir <- reforestationRun()
+  file.copy(file.path(dir, "standInventory_year2026.rds"), file.path(dir, "standInventory_year2027.rds"),
+            overwrite = TRUE)
+  expect_error(reforestation(dir), "standInventory_year2027.rds holds the inventory of year\\(s\\) 2026")
+
+  ## no zones file: the grid must be given
+  dir <- reforestationRun()
+  grid <- terra::rast(file.path(dir, "harvestConstraintZones.tif"))[[1]]
+  file.remove(file.path(dir, "harvestConstraintZones.tif"))
+  expect_error(reforestation(dir), "no harvestConstraintZones.tif")
+  rf <- reforestation(dir, grid = grid)
+  expect_identical(unique(rf$zone), "all")
+  expect_identical(rf$cumEvents, c(2L, 3L, 4L))
+})
+
+test_that("youngClock(): NA age takes yearsSinceDisturbance; NA ysd takes the age; both NA is NA", {
+  inv <- data.table::data.table(age = c(NA, NA, 30, 6, NA), yearsSinceDisturbance = c(5L, 40L, 5L, NA, NA))
+  expect_equal(youngClock(inv), c(5, 40, 5, 6, NA))
+  expect_equal(youngClock(inv[, list(age)]), c(NA, NA, 30, 6, NA))
+  ## in checkZoneShares(): pixel 5 (no biomass) disturbed 30 years ago is not young; 5 years ago it is
+  dir <- zoneSharesRun()
+  inv <- readRDS(file.path(dir, "standInventory_year2026.rds"))
+  inv[pixelIndex == 5L, age := NA_real_]
+  saveRDS(inv, file.path(dir, "standInventory_year2026.rds"))
+  expect_equal(checkZoneShares(dir)[zoneLayer == "vqoM" & year == 2026L]$youngArea_ha, 4,
+               tolerance = 1e-6)  # 1, 2, 4 and 5 (NA age, no column: young)
+  setYsd(dir, 2026, c(`5` = 30L))
+  expect_equal(checkZoneShares(dir)[zoneLayer == "vqoM" & year == 2026L]$youngArea_ha, 3,
+               tolerance = 1e-6)  # 5 is not young
+  setYsd(dir, 2026, c(`5` = 5L))
+  expect_equal(checkZoneShares(dir)[zoneLayer == "vqoM" & year == 2026L]$youngArea_ha, 4,
+               tolerance = 1e-6)
+})
+
+test_that("reforestation(): a pixel entering and disturbed in the same year is reforested", {
+  dir <- reforestationRun()
+  ## pixel 16 enters in 2027 and is clearcut in 2027: still reforested in 2027 (its first applied
+  ## row is not before its entry); it then counts once, with no new event in 2028
+  data.table::fwrite(data.table::data.table(year = 2027L, pixelIndex = 16L, type = "clearcut"),
+                     file.path(dir, "disturbanceTable", "applied_2027.csv"))
+  rf <- reforestation(dir)
+  expect_identical(rf[zone == "protected"]$newPixels, c(1L, 1L, 0L))
+  expect_identical(rf[zone == "all"]$cumPixels, c(2L, 3L, 3L))
+  expect_identical(rf[zone == "all"]$cumEvents, c(2L, 3L, 4L))
+})
+
+test_that("reforestation() refuses a grid of another geometry and a zone layer named 'all'", {
+  dir <- reforestationRun()
+  ## same number of cells (16) but another extent
+  other <- terra::rast(nrows = 4, ncols = 4, xmin = 0, xmax = 400, ymin = 0, ymax = 400, crs = "EPSG:3005")
+  expect_error(reforestation(dir, grid = other), "is not on the given grid")
+  ## the zones' own grid is accepted
+  same <- terra::rast(file.path(dir, "harvestConstraintZones.tif"))[[1]]
+  expect_identical(reforestation(dir, grid = same), reforestation(dir))
+
+  z <- terra::rast(file.path(dir, "harvestConstraintZones.tif"))
+  names(z)[1] <- "all"
+  terra::writeRaster(z, file.path(dir, "harvestConstraintZones2.tif"))
+  file.rename(file.path(dir, "harvestConstraintZones2.tif"), file.path(dir, "harvestConstraintZones.tif"))
+  expect_error(reforestation(dir), "layer named \"all\"")
+})
+
+## ---- scripts/check-2c.R ----
+
+test_that("scripts/check-2c.R runs on completed runs without maxShareBelowAge rules", {
+  ## the reforestationRun() fixture with no rules (header only; the zones stay), and the files the script reads
+  ## besides (planned_, applied_ with removedB, massBalance_), as the ws3 run and the simple rerun
+  root <- tempfile("check2c_")
+  runFolder <- function(run) {
+    d <- reforestationRun()
+    rules <- data.table::fread(file.path(d, "harvestConstraintRules.csv"))
+    data.table::fwrite(rules[0], file.path(d, "harvestConstraintRules.csv"))
+    for (y in 2025:2028) {
+      f <- file.path(d, "disturbanceTable", sprintf("applied_%d.csv", y))
+      a <- data.table::fread(f, colClasses = c(type = "character"))
+      a[, removedB := rep(1000, .N)]
+      if (!nrow(a)) a <- data.table::data.table(year = integer(), pixelIndex = integer(),
+                                                type = character(), removedB = numeric())
+      data.table::fwrite(a, f)
+      data.table::fwrite(a[, c("year", "pixelIndex", "type")],
+                         file.path(d, "disturbanceTable", sprintf("planned_%d.csv", y)))
+      data.table::fwrite(data.table::data.table(year = y, removedB_total = 0, deltaB = 0, relDiff = 0),
+                         file.path(d, "disturbanceTable", sprintf("massBalance_%d.csv", y)))
+    }
+    dest <- file.path(root, run, "TSA40", "clearcut_R100", "natural", "rep1")
+    dir.create(dirname(dest), recursive = TRUE)
+    file.rename(d, dest)
+  }
+  runFolder("ws")
+  runFolder("simple")
+  projectDir <- normalizePath(testthat::test_path("..", ".."))
+  log <- tempfile(fileext = ".log")
+  status <- withr::with_dir(projectDir, system2(
+    "Rscript", c("--no-init-file", "scripts/check-2c.R", root, "ws", "simple"),
+    stdout = log, stderr = log, env = paste0("R_LIBS=", paste(.libPaths(), collapse = ":"))))
+  out <- readLines(log)
+  expect_identical(status, 0L, info = paste(utils::tail(out, 30), collapse = "\n"))
+  expect_identical(sum(grepl("no maxShareBelowAge rules: no age-only comparison", out)), 2L)
+  expect_true(file.exists(file.path(root, "ws", "reforestation.csv")))
+  expect_true(file.exists(file.path(root, "simple", "reforestation.csv")))
+  expect_identical(data.table::fread(file.path(root, "ws", "reforestation.csv"))[zone == "all"]$cumEvents,
+                   c(2L, 3L, 4L))
+})

@@ -213,7 +213,14 @@ inventory's pixels plus the pixels cleared by a clearcut in the run that have no
 counts harvested area in its zone, and ages it). A pixel cleared in year y is age 0 in y and
 y' - y in a later year y' while it has no cohorts, so it stops being young once the years since its
 clearcut reach `belowAge`; once it is back in the inventory (regenerated), its inventory age counts.
-Other pixels take their inventory age. `ok` is TRUE when the young area is at most `maxShare` x
+Other pixels take their inventory age. When the inventory has the `yearsSinceDisturbance` column
+(integrationSchemas 0.3.0, filled by `standInventory_LandR` from the applied disturbances), an
+inventory pixel's clock is the shorter one, `min(age, yearsSinceDisturbance)`, with an NA
+`yearsSinceDisturbance` (no stand-replacing disturbance recorded in the run) taking the age, and an
+NA age (no biomass) taking `yearsSinceDisturbance` (both NA: young, as before): LandR
+re-creates regenerated cohorts in batches at one age, so a cut pixel back in the inventory can carry
+a cohort age older than the time since its cut. Growth keeps the cohort age; only the share uses
+the shorter clock (`biomass_ws3Harvest` counts its young area the same way). `ok` is TRUE when the young area is at most `maxShare` x
 zone area; `withinOneCell` when it is at most that plus one cell (the zone's largest true cell
 area), a diagnostic: ws3 allocates whole cells, one development type and age at a time, so a year's
 cut can go over a binding cap by a fraction of a cell or more. It is not a bound the planner
@@ -222,6 +229,35 @@ stops the check. The other columns give the
 rule, the areas, the excess over the cap and the area cut in the zone that year (a zone over its cap
 with no cut that year was over before; ws3 plans no harvest in a zone that is over its cap at the
 start of a period). It measures only: it does not stop on an exceedance.
+
+```r
+reforestation("outputs/TSA40/clearcut_R100/natural/rep1")         # year, zone, newPixels, newArea_ha, events, cum...
+```
+
+`reforestation()` measures forest that appears during a run where there was none: a pixel is
+reforested in year y when it has a row in that year's inventory, had none in any earlier year of the
+run, and had no applied row (any type, from any module) in an earlier year. Regrowth after a harvest
+in the run is therefore not counted, nor are the pixels of the first year's inventory; the first
+year is the reference, so the table starts at the run's second year. A pixel that enters the
+inventory in year y and is disturbed in that same year counts as reforested in y: the inventory is
+built before the year's disturbances, so it was new forest when it entered. For each year and zone ("all",
+then each layer of `harvestConstraintZones.tif`; zones may overlap) it gives the pixels reforested
+that year and their true area (`newPixels`, `newArea_ha`), the reforestation events that year
+(`events`), and the cumulative distinct reforested pixels, their area and the events (`cumPixels`,
+`cumArea_ha`, `cumEvents`).
+
+Events count entries, pixels count places. An event is an entry of a reforested pixel into the
+inventory (present in year y, absent in y - 1) while the pixel has still not been disturbed: its
+first entry (the year it is reforested), and again each later year it re-enters after leaving the
+inventory (its cohorts died out). A never-disturbed pixel that leaves and comes back twice is one
+pixel in `cumPixels` and three events in `cumEvents`; so `cumEvents` >= `cumPixels`. A pixel of the
+first inventory that leaves and comes back is not an event (it was never reforested), nor is a pixel
+coming back after a disturbance. (This definition may change.)
+
+Areas use the zones file's grid; for a run without one give `grid =` (with a zones file, `grid`
+must have its geometry, `terra::compareGeom()`). A zone layer named "all" stops (the name of the
+whole grid). It also stops on an incomplete run, a missing inventory or `applied_` file of a run
+year, or an inventory holding another year.
 
 `checkNoHarvestZones()` reads the run's `harvestConstraintZones.tif` and `harvestConstraintRules.csv`
 and stops if any planned pixel is in a zone with a `noHarvest` rule (naming the years and zones). It
@@ -541,6 +577,88 @@ Zone shares (`checkZoneShares()`, 20 years per zone):
 - `withinOneCell` is a diagnostic only: ws3 allocates each development type and age separately, so a
   year's cut can exceed a binding cap by a fraction of a cell or more; no general bound is claimed.
 
+## Results: years since disturbance and reforestation (TSA 40, runs W3 and B2)
+
+Both runs with standInventory_LandR at 3de072f, which fills `yearsSinceDisturbance`, and
+biomass_ws3Harvest at b01f64a, which builds its ws3 model at the first plan and counts young area by
+`min(age, yearsSinceDisturbance)`; seed 1, natural regeneration. They simulated with
+integrationSchemas 0.2.0, not 0.3.0 (see the last point below):
+- W3: `scripts/runMeasured.sh logs/run-ysd-W2.log '.planner <- "ws3"; .endYear <- 2044; outputRoot <- "outputs/check-2c-ws3-2044-ysd"; source("global.R"); source("scripts/saveRunObjects.R")'`
+  (run W2's settings, 2025–2044).
+- B2: `scripts/runMeasured.sh logs/run-ysd-B.log 'outputRoot <- "outputs/check-2c-simple-ysd"; source("global.R"); source("scripts/saveRunObjects.R")'`
+  (the defaults: `simpleHarvestPlanning`, 2025–2035).
+
+Then `Rscript --no-init-file scripts/check-2c.R outputs check-2c-ws3-2044-ysd check-2c-simple-ysd check-2c-ws3-2044 check-2c-simple`,
+which writes `perYear.csv`, `zoneShares.csv`, `zoneSharesAgeOnly.csv`, `zoneSharesPlanPopulation.csv`
+and `reforestation.csv` in `outputs/check-2c-ws3-2044-ysd/`, and `zoneShares.csv`,
+`zoneSharesAgeOnly.csv` and `reforestation.csv` in `outputs/check-2c-simple-ysd/`, and compares each
+run's planned rows with the earlier run of its settings (the last two arguments).
+
+| | W3 (ws3, 2025–2044) | B2 (simpleHarvestPlanning, 2025–2035) |
+|---|---|---|
+| Planned rows against the earlier run (W2; the check-2c-simple rerun of B) | identical, every year | identical, every year |
+| Harvested area | 329 638 ha | 108 315 ha |
+| Removed biomass | 56.34 Mt | 17.89 Mt |
+| Planned = applied cells; largest `relDiff`; planned cells in no-harvest zones | yes; 0; 0 | yes; 0; (not checked) |
+| ws3 plan event, 2025 (now includes building the model) / 2035 | 88 s / 70 s | |
+| Development types with yield curves (`biomass_yieldTablesWS3`) | 56 | |
+| Wall time, peak memory | 6.7 min, 10.5 GB | 4.2 min, 11.6 GB |
+| Inventory rows with `yearsSinceDisturbance`, last year | 33 968 of 667 662 (30 603 younger by it than by cohort age) | 0 of 644 155 |
+| Reforestation, cumulative (pixels, true ha, events) | 25 572 pixels, 154 504 ha, 25 572 events | 0 |
+
+Zone shares (`checkZoneShares()`; "age only" is the same run's inventories without the
+`yearsSinceDisturbance` column, i.e. the earlier rule):
+
+| Run, zone | cap | rows `ok`, young clock min(age, ysd) | rows `ok`, age only | largest young share | young share in the last year, min(age, ysd) / age only |
+|---|---|---|---|---|---|
+| W3, visualQuality_R | 3% below 19 | 12 of 20 (not `ok` 2036–2043) | 12 of 20 | 5.15% | 1.86% / 0.50% (2044) |
+| W3, visualQuality_PR | 10% below 19 | 15 of 20 (not `ok` 2037, 2039, 2041–2043) | 15 of 20 | 10.65% | 7.30% / 3.55% (2044) |
+| W3, visualQuality_M | 20% below 20 | 20 of 20 | 20 of 20 | 14.1% | 14.1% / 14.1% (2044) |
+| B2, visualQuality_R | 3% below 19 | 2 of 11 (not `ok` 2027–2035; 2027 within one cell) | 2 of 11 | 8.8% | same (2035) |
+| B2, visualQuality_PR | 10% below 19 | 11 of 11 | 11 of 11 | 5.7% | same |
+| B2, visualQuality_M | 20% below 20 | 11 of 11 | 11 of 11 | 3.3% | same |
+
+On the pixels the 2035 plan could see (`zoneSharesPlanPopulation.csv`), W3 is `ok` in every zone
+in every year 2035–2044 (largest shares 2.93%, 7.93% and 10.8%).
+
+Reforestation (`reforestation()`), W3, by zone (cumulative to 2044; all of it in 2036):
+
+| Zone | pixels | true ha |
+|---|---|---|
+| all | 25 572 | 154 504 |
+| ungulateWinterRange_noHarvest | 6 426 | 38 810 |
+| wildlifeHabitatNoHarvest | 5 036 | 30 418 |
+| visualQuality_M | 836 | 5 047 |
+| protected | 688 | 4 158 |
+| visualQuality_PR | 330 | 1 995 |
+| visualQuality_R | 32 | 193 |
+| visualQuality_P | 32 | 193 |
+| oldGrowthMgmtArea | 0 | 0 |
+
+- The new young clock changes no yearly `ok` here. It changes only the shares of years in which
+  cut pixels are back in the inventory with cohort ages older than the time since their cut: in W3,
+  2044 (2036–2043 are unchanged: all those pixels count as young under either clock). The 2044
+  understatement noted for run W2 is gone: visualQuality_R 1.86% instead of 0.50%,
+  visualQuality_PR 7.30% instead of 3.55%. In B2 no cut pixel is back in the inventory by 2035 (cut
+  pixels leave it until LandR's regeneration of 2036), so no inventory row carries the column's value
+  and the shares are those of the earlier rule.
+- The ws3 plans are unchanged (same planned rows as run W2): building the model at the first plan
+  instead of at init changes no result, and the young-clock offset in `biomass_ws3Harvest` applies to
+  no pixel at the 2025 and 2035 plans (no regenerated cut pixel is in the inventory before 2036).
+- Reforestation happens once, in 2036: LandR's regeneration step (every 10 years) establishes cohorts
+  on 25 572 pixels that had none and were never disturbed; they enter the inventory together, each
+  as one event (none left and re-entered by 2044). It is the ingrowth that pushes visualQuality_R and
+  visualQuality_PR over their caps in 2036–2043 (run W2 above). B2 ends in 2035, before it.
+- No reforested pixel is counted before 2036 in either run; a run's first year is the reference
+  and has no row.
+- Package versions: W3 and B2 ran with `harvestConstraints_BC` at acadf9c, which required
+  integrationSchemas at 36550ef (0.2.0). The modules' packages are installed after the project's, so
+  that pin replaced 0.3.0 and both runs simulated with integrationSchemas 0.2.0. The
+  `yearsSinceDisturbance` column is computed by `standInventory_LandR`, not by integrationSchemas,
+  and its content was verified to be the same; with 0.2.0 it sits after the schema's columns and
+  0.3.0's checks on it did not run. The project now pins `harvestConstraints_BC` at 801e4db, which
+  requires 0.3.0; setup now keeps integrationSchemas 0.3.0 (ade0c04) installed, with no reinstall.
+
 ## Modules
 
 Modules are git submodules in `modules/`, each pinned to a commit (`useGit = "sub"` in
@@ -616,7 +734,11 @@ simulation of `disturbanceApply_LandR` for 2025 and 2026 (`tests/testthat/fixtur
 constraint, THLB and official-THLB fixtures (`fixtures/make-constraints.R`), `netdownReport()`
 and `cellArea_ha()` on a small Lambert Conformal Conic grid, `checkThlbReport()`, and
 `checkZoneShares()` on a run it writes to a temporary folder (also on a longitude/latitude grid, for
-true areas). It is quick and needs
+true areas; and with `yearsSinceDisturbance`: a pixel aged 30, disturbed 5 years before, counts
+young; a pixel without biomass takes its `yearsSinceDisturbance`), and `reforestation()` on a
+2025–2028 run (new pixels, a disturbed pixel left out, a pixel entering and cut in the same year
+counted, a reforested pixel re-entering as a new event, true areas, a grid of another geometry and a
+zone named "all" refused). It is quick and needs
 testthat, data.table and terra:
 
 ```sh
