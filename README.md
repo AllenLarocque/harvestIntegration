@@ -75,6 +75,7 @@ The settings are the `defaultDots` in `global.R`:
 | `.includeDeferrals` | `FALSE` | `TRUE` adds the old-growth priority deferral areas as no-harvest zones (a scenario; not in the base case) |
 | `.prescription` | `NA` | regeneration prescription of harvested pixels (`NA` = `"natural"`) |
 | `.planner` | `"simple"` | harvest planner: `"simple"` (`simpleHarvestPlanning`) or `"ws3"` (`biomass_ws3Harvest` with `biomass_yieldTablesWS3`); set near the top of `global.R`, not in `defaultDots`, because the module list depends on it |
+| `.harvestAreaTarget` | `NA` | harvested area per year in true ha, for either planner (see [A common harvested area](#a-common-harvested-area)); `NA` keeps each planner's own harvest level |
 | `.rep` | `1L` | replicate number (output folder only) |
 | `.seed` | `1L` | random seed of the simulation years, set with `set.seed()` after the module inits |
 | `.overwrite` | `FALSE` | `TRUE` deletes an earlier run's yearly files and run manifest in the output folder first |
@@ -86,7 +87,7 @@ Each run writes to its own folder,
 `outputs/<unit>/<harvestType>_R<rotationAge>/<prescription>/rep<rep>/` (`natural` when
 `.prescription` is `NA`); the yearly planned, applied and mass-balance tables are in its
 `disturbanceTable/` folder. Settings not in the folder name (`.endYear`, `.bcLevel`, `.thlbAge`,
-`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.seed`) do not change it, so runs that differ
+`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.harvestAreaTarget`, `.seed`) do not change it, so runs that differ
 only in those need different `.rep` values or a different `outputRoot`.
 
 `harvestConstraints_BC` also writes, in the run's output folder, `harvestConstraintZones.tif` (one
@@ -177,6 +178,24 @@ Two settings keep ws3 runs reproducible and correct:
   makes the ws3 model, a Python object that a cached init cannot restore (the plan then fails with
   `'NoneType' object has no attribute 'dtypes'`), and `biomass_yieldTablesWS3`'s init loads its
   lookup tables into the R session. Both take about a second.
+
+### A common harvested area
+
+`.harvestAreaTarget` (ha per year) sets the planner's parameter `harvestAreaTarget`, so both
+planners can be run at the same harvested area:
+
+- `simpleHarvestPlanning`: each year's cut is that area, in true cell areas (`terra::cellSize()`).
+  The Hanzlik targets (by rotation age, planning area and species) only share it among strata, in
+  proportion to the area each would cut at its own target; each stratum is cut to within half a
+  cell of its share.
+- `biomass_ws3Harvest`: every period of each plan must harvest the target times the period length
+  (an equality constraint of the LP); volume is still maximised, and the even-flow constraint is
+  dropped. The LP counts every cell as the mean true cell area, and ws3's spatial allocation cuts
+  whole cells (rounding each development type and age's yearly area), so the yearly area cut can
+  differ a little from the target.
+
+`NA` (the default) leaves both planners as they were. The manifest's `plannerNote` names the target.
+Not in the output folder name: give runs at different targets different `outputRoot` values.
 
 ### Regeneration prescriptions
 
@@ -762,6 +781,45 @@ other units' official THLB inside the study area is less than 1 400 ha in total 
 - The first attempt, with nothing cached, took 54 min to the end of the inits and peaked at 39.4 GB (the data preparation and
   the official THLB downloads of 12 units, 21 min); each ws3 plan takes 10 to 16 minutes here
   against about 80 s on TSA 40.
+
+## Results: both planners at a common harvested area (TSA 40, 2025–2050, seed 1)
+
+Both planners run with `.harvestAreaTarget <- 9847` (ha per year), the mean yearly area of the
+simple planner's Hanzlik run on TSA 40 in 2025–2035 (run B above: 108,315 ha in 11 years,
+recomputed from its applied rows). Everything else is at the defaults, `.endYear <- 2050`, seed 1.
+Measured with `scripts/check-run.R` and `scripts/compare-runs.R` (new: harvested area, removed
+biomass and ws3's planned volume per year, THLB age classes, zone shares, time and memory).
+
+| Measure | simple | ws3 |
+|---|---|---|
+| Harvested area per year, mean (min–max) | 9,842 ha (9,828–9,850) | 9,814 ha (8,988–10,412) |
+| Harvested area, total 2025–2050 | 255,897 ha | 255,155 ha |
+| Removed biomass, total | 42.13 Mt | 45.52 Mt |
+| Removed biomass per harvested ha | 164.6 t | 178.4 t |
+| Planned volume (ws3 plan, first period of each plan) | — | 61.8 M m³ (about 2.4 M m³ a year) |
+| THLB older than 140 years, 2035 / 2050 | 70,336 / 220,183 ha | 17,256 / 98,708 ha |
+| THLB 0–20 years or cut and not restocked, 2035 / 2050 | 141,002 / 201,590 ha | 140,198 / 200,697 ha |
+| Zone-share rows within cap (of 78) | 70 | 62 |
+| Run time / peak memory | 41 min / 22 GB (empty cache) | 19 min / 20 GB |
+
+- Both hold the area. The simple planner is within 20 ha of the target every year. ws3's plan
+  meets it exactly per 10-year period (98,470 ha), and the cut is close: 97,609 ha in 2025–2034
+  (−0.9 %). Its spatial allocation front-loads each period, though: about 10,400 ha in the first
+  year down to about 9,000 ha in the last. It rounds each development type and age to whole cells
+  a year, so the cut differs a little from the plan.
+- At the same area, ws3 removes 8 % more biomass, because it picks the stands with the most volume:
+  it cuts the oldest forest first. Its THLB older than 140 years is a quarter of the simple
+  planner's in 2035 and less than half in 2050. Young area (0–20 years, plus cut and not yet
+  restocked) is nearly the same for both, as the area cut is.
+- Zone shares: both breach the caps only in 2036–2043 (ws3 also in 2044). Those are the years when
+  25,000-odd cells that were unstocked in 2025 enter the inventory (see the W3 and B2 results). The
+  simple planner breaches the retention zone (3 % cap; peak 3.65 %). ws3 breaches the retention
+  zone (peak 5.15 %) and the partial-retention zone (10 % cap; peak 10.97 %), because its 2035 plan
+  does not see that ingrowth.
+- THLB age classes use `min(age, yearsSinceDisturbance)`. Cut cells with no cohorts yet are a class
+  of their own.
+
+Seeds 2 and 3 were not run (the machine's memory was taken by other runs).
 
 ## Modules
 

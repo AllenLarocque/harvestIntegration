@@ -104,6 +104,13 @@ test_that("checkPlannerSettings() checks only the ws3 planner; the manifest reco
   expect_match(ws3$plannerNote, "rotationAge not used")
   simple <- effectivePlannerSettings(modifyList(st, list(planner = "simple")), "simple")
   expect_identical(simple$rotationAgeUsed, 100)
+  expect_identical(simple$plannerNote, "simple: Hanzlik cut with rotationAge")
+  ## a harvestAreaTarget is named in the note, NA is not
+  expect_identical(effectivePlannerSettings(c(st, harvestAreaTarget = NA), "ws3")$plannerNote, ws3$plannerNote)
+  expect_match(effectivePlannerSettings(c(st, harvestAreaTarget = 9847), "ws3")$plannerNote,
+               "harvestAreaTarget 9847 ha/yr \\(no even flow\\)")
+  expect_match(effectivePlannerSettings(c(st, harvestAreaTarget = 9847), "simple")$plannerNote,
+               "harvestAreaTarget 9847 ha/yr \\(the Hanzlik targets share it")
   ## the manifest takes them as single values
   source(testthat::test_path("..", "..", "R", "checks.R"), local = TRUE)
   tmp <- tempfile("manifest")

@@ -62,6 +62,7 @@ out <- SpaDES.project::setupProject(
   .includeDeferrals = .includeDeferrals,
   .prescription = .prescription,
   .planner = .planner,
+  .harvestAreaTarget = .harvestAreaTarget,
   .rep = .rep,
   .seed = .seed,
   .overwrite = .overwrite,
@@ -77,6 +78,9 @@ out <- SpaDES.project::setupProject(
                      .standInventory = TRUE,        # planner reads stand age and leading species from standInventory
                      .includeDeferrals = FALSE,     # TRUE: old-growth priority deferral areas are no harvest
                      .prescription = NA_character_, # regenPrescriptions row for harvested pixels; NA = "natural"
+                     .harvestAreaTarget = NA_real_, # harvested area per year (true ha), for either planner;
+                                                    # NA: each planner's own level (simple: Hanzlik; ws3: max
+                                                    # volume under even flow). Not in the output folder name
                      .rep = 1L,                     # replicate number (output folder only)
                      .seed = 1L,                    # random seed of the simulation years (see the end of this file)
                      .overwrite = FALSE),           # TRUE: delete an earlier run's yearly files and manifest first
@@ -125,7 +129,8 @@ out <- SpaDES.project::setupProject(
                                  writeDisturbanceTable = TRUE, # the cut becomes planned rows of disturbanceTable
                                  harvestPrescription = .prescription,
                                  useHarvestConstraints = TRUE,  # rotation ages and no-harvest zones from harvestConstraints
-                                 useStandInventory = .standInventory),
+                                 useStandInventory = .standInventory,
+                                 harvestAreaTarget = .harvestAreaTarget), # NA: the Hanzlik cut
     ## not cached: they leave state a cached event cannot restore (the ws3 model, a Python object
     ## biomass_ws3Harvest builds at its first plan; the yield-curve lookup tables loaded into the session)
     biomass_yieldTablesWS3 = list(.useCache = FALSE),
@@ -138,7 +143,8 @@ out <- SpaDES.project::setupProject(
                               useThlb = TRUE,               # only THLB cells are operable
                               useHarvestConstraints = TRUE, # the zone rules as native ws3 constraints
                               planPriority = 2.25,          # after the inventory (2)
-                              harvestPriority = 2.5),       # before apply (3) and replant (3.5), before growth (5, 6)
+                              harvestPriority = 2.5,        # before apply (3) and replant (3.5), before growth (5, 6)
+                              harvestAreaTarget = .harvestAreaTarget), # NA: even flow of volume
     disturbanceApply_LandR = list(checkMassBalance = TRUE)    # massBalance_<year>.csv next to planned/applied
   ),
   ## objects; each may use the ones above it. The area, in longitude/latitude: the management unit from
@@ -216,7 +222,8 @@ if (isTRUE(doRun)) {
   ## (the settings as setupProject() resolved them, defaults included, are the dot elements of `out`)
   prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
-                    ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".rep", ".seed")
+                    ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".harvestAreaTarget",
+                    ".rep", ".seed")
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
                    settings = effectivePlannerSettings(stats::setNames(out[settingNames], sub("^\\.", "", settingNames)),
                                                        out$.planner))
