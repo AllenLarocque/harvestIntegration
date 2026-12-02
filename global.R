@@ -175,6 +175,9 @@ out <- SpaDES.project::setupProject(
 ## parameters of the modules in this run only (the other planner's are dropped)
 out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules))]
 
+## the integrationSchemas the pin above installs; a module pinning an older commit can downgrade it
+checkPackageVersion("integrationSchemas", integrationSchemasVersion)  # R/launcherSetup.R
+
 ## ws3 runs in Python, through reticulate: declare its pinned version before Python starts (the
 ## module inits import it). reticulate may still bind an existing environment that holds another
 ## version, so a run checks it at once, before the data preparation (checkWs3Version(); this starts

@@ -684,6 +684,56 @@ test_that("reforestation() refuses a grid of another geometry and a zone layer n
   expect_error(reforestation(dir), "layer named \"all\"")
 })
 
+test_that("compareZoneSharesByClock() pairs each rule with itself when a zone has two share rules", {
+  dir <- zoneSharesRun()
+  rules <- data.table::fread(file.path(dir, "harvestConstraintRules.csv"))
+  rules <- rbind(rules, data.table::data.table(ruleID = "vqoM:maxShareBelowAge:60", zoneLayer = "vqoM",
+                                               type = "maxShareBelowAge", minAge = NA_real_, maxShare = 0.9,
+                                               belowAge = 60, rotationAge = NA_real_))
+  data.table::fwrite(rules, file.path(dir, "harvestConstraintRules.csv"))
+  zsA <- checkZoneShares(dir)
+  setYsd(dir, 2026, c(`3` = 5L))   # pixel 3 (age 51): young by the clock under belowAge 20; by age under 60
+  zs <- checkZoneShares(dir)
+  m <- compareZoneSharesByClock(zs, zsA)
+  expect_identical(nrow(m), nrow(zs))          # 2 years x 3 rules; a join by year and zone gives 10
+  expect_identical(nrow(m[zoneLayer == "vqoM"]), 4L)
+  expect_identical(names(m), c("year", "zoneLayer", "ruleID", "belowAge", "share", "ok",
+                               "shareAgeOnly", "okAgeOnly"))
+  ## each row compares one rule's shares: by age only, the two vqoM rules differ (belowAge 20 and 60)
+  v <- m[zoneLayer == "vqoM" & year == 2026L]
+  data.table::setkeyv(v, "belowAge")
+  expect_equal(v$shareAgeOnly, zsA[zoneLayer == "vqoM" & year == 2026L][order(belowAge)]$youngShare)
+  expect_equal(v$share, zs[zoneLayer == "vqoM" & year == 2026L][order(belowAge)]$youngShare)
+  expect_equal(v$share - v$shareAgeOnly, c(1, 0) / 7, tolerance = 1e-6)  # 3 is young by the clock under 20; under 60 by age
+  expect_error(compareZoneSharesByClock(zs, zsA[-1]), "not hold the same")
+  expect_error(compareZoneSharesByClock(rbind(zs, zs[1]), zsA), "more than once")
+})
+
+test_that("samePlannedRows(): TRUE for identical files every year, FALSE when they differ, NA without files", {
+  planned <- function(dir, years = 2025:2026, cells = list(c(1L, 2L), 4L)) {
+    for (i in seq_along(years))
+      data.table::fwrite(data.table::data.table(year = years[i], pixelIndex = cells[[i]], type = "clearcut"),
+                         file.path(dir, "disturbanceTable", sprintf("planned_%d.csv", years[i])))
+    dir
+  }
+  a <- planned(zoneSharesRun())
+  expect_true(samePlannedRows(a, planned(zoneSharesRun())))
+  expect_false(samePlannedRows(a, planned(zoneSharesRun(), cells = list(c(1L, 2L), 5L))))
+  ## neither run has planned files: unavailable, not TRUE
+  none <- samePlannedRows(zoneSharesRun(), zoneSharesRun())
+  expect_true(is.na(none))
+  expect_match(attr(none, "reason"), "no planned files")
+  expect_true(is.na(samePlannedRows(a, zoneSharesRun())))
+  ## a run year without a planned file: unavailable
+  part <- samePlannedRows(a, planned(zoneSharesRun(), years = 2025L, cells = list(c(1L, 2L))))
+  expect_true(is.na(part))
+  expect_match(attr(part, "reason"), "missing for years 2026")
+  ## an incomplete run: unavailable
+  b <- planned(zoneSharesRun())
+  setManifest(b, status = "running")
+  expect_match(attr(samePlannedRows(a, b), "reason"), "no completed run")
+})
+
 ## ---- scripts/check-2c.R ----
 
 test_that("scripts/check-2c.R runs on completed runs without maxShareBelowAge rules", {

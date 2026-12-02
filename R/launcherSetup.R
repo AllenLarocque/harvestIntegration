@@ -71,6 +71,23 @@ checkWs3Version <- function(version = ws3Version) {
   invisible(v)
 }
 
+## The integrationSchemas version the commit pinned in global.R's `packages` installs. A module pinned
+## to an older integrationSchemas commit in its reqdPkgs can make setupProject() install that one
+## instead, so global.R checks the installed version after setupProject() (checkPackageVersion()).
+integrationSchemasVersion <- "0.3.0"
+
+## Stops unless the installed version of package `pkg` (the first on `lib.loc`) is `version`, naming both
+checkPackageVersion <- function(pkg, version, lib.loc = .libPaths()) {
+  v <- tryCatch(as.character(utils::packageVersion(pkg, lib.loc = lib.loc)),
+                error = function(e) "none (not installed)")
+  if (!identical(v, version))
+    stop(pkg, " ", version, " is required (the version of the commit pinned in global.R), but the ",
+         "installed version is ", v, " (", paste(lib.loc, collapse = ", "), "). A module's reqdPkgs may ",
+         "pin another commit: pin every module to the same commit, or reinstall ", pkg, " at the pin.",
+         call. = FALSE)
+  invisible(v)
+}
+
 ## Stops on settings the ws3 planner does not honour, so a run is never labelled with a treatment it
 ## did not get: ws3 plans whole-pixel clearcuts (.harvestType must be "clearcut") and, in this
 ## project, reads its stands from standInventory (.standInventory must be TRUE). No check for the
