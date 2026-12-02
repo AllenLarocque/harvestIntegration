@@ -1,8 +1,10 @@
 ## The standard checks of one completed run, for any unit and either planner (R/checks.R): planned =
 ## applied cells each year, mass balance, no planned cell in a no-harvest zone, checkZoneShares(),
 ## reforestation(), harvested area (true ha) and removed biomass (t) per year, and the run's wall time
-## and peak memory from its runMeasured.sh log (if given). Prints a summary and writes perYear.csv,
-## zoneShares.csv and reforestation.csv in the run folder.
+## and peak memory from its runMeasured.sh log (if given). For a run with fire (.fire other than
+## "none"), also fire per year (fireByYear(): burned cells on the landscape against the cells of the
+## applied fire rows, area burned, biomass removed and the fire mass balance). Prints a summary and
+## writes perYear.csv, zoneShares.csv, reforestation.csv (and fireByYear.csv) in the run folder.
 ## Usage, from the project folder (needs data.table and terra on the library path):
 ##   Rscript --no-init-file scripts/check-run.R <run folder> [runMeasured log]
 ## e.g.
@@ -46,6 +48,16 @@ if (nrow(zs)) {
 cat("\n== Reforestation (zone all, last year) ==\n")
 print(rf[zone == "all" & year == max(year), list(year, cumPixels, cumArea_ha = round(cumArea_ha), cumEvents)])
 
+fire <- !is.null(man$fire) && !identical(man$fire, "none")
+if (fire) {
+  pgm <- terra::rast(file.path(d, sprintf("pixelGroupMap_year%d.tif", as.integer(man$endYear))))
+  fy <- fireByYear(d, cellHa, landscape = !is.na(terra::values(pgm, mat = FALSE)))
+  fwrite(fy, file.path(d, "fireByYear.csv"))
+  cat("\n== Fire per year (true ha; removed biomass in t) ==\n")
+  print(fy[, list(year, burnedCells, fireRowCells, fireRows, burned_ha = round(burned_ha),
+                  removed_t = round(removed_t), fireRelDiff = signif(fireRelDiff, 3))])
+}
+
 timing <- if (!is.na(logFile) && file.exists(logFile)) {
   l <- grep("^runMeasured:", readLines(logFile, warn = FALSE), value = TRUE)
   if (length(l)) tail(l, 1) else NA_character_
@@ -67,4 +79,10 @@ summ <- data.table(
             paste(round(range(perYear$area_ha)), collapse = "-"),
             round(sum(perYear$removed_t)),
             timing))
+if (fire) summ <- rbind(summ, data.table(
+  check = c("fire model", "applied fire cells = burned cells every year", "largest yearly fire mass-balance relDiff",
+            "burned area, total (ha)", "burned area per year (ha)", "biomass removed by fire, total (t)"),
+  value = c(man$fire, all(fy$fireRowCells == fy$burnedCells), signif(max(fy$fireRelDiff), 3),
+            round(sum(fy$burned_ha)), paste(round(range(fy$burned_ha)), collapse = "-"),
+            round(sum(fy$removed_t)))))
 print(summ)

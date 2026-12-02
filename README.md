@@ -13,7 +13,8 @@ share one disturbance table:
    harvested pixels as the row's regeneration prescription says (`natural` plants nothing).
 
 All three run each year before LandR growth (`Biomass_core`): event priorities harvest 2.5 < apply 3
-< replant 3.5 < `Dispersal` 5 < `mortalityAndGrowth` 6. No fire and no carbon model yet.
+< replant 3.5 < `Dispersal` 5 < `mortalityAndGrowth` 6. Fire is optional (`.fire`, see
+[docs/fire.md](docs/fire.md)); no carbon model yet.
 
 The planner can be switched with `.planner` (see [The ws3 planner](#the-ws3-planner)):
 `"simple"` (the default) is `simpleHarvestPlanning`; `"ws3"` is
@@ -76,6 +77,7 @@ The settings are the `defaultDots` in `global.R`:
 | `.prescription` | `NA` | regeneration prescription of harvested pixels (`NA` = `"natural"`) |
 | `.planner` | `"simple"` | harvest planner: `"simple"` (`simpleHarvestPlanning`) or `"ws3"` (`biomass_ws3Harvest` with `biomass_yieldTablesWS3`); set near the top of `global.R`, not in `defaultDots`, because the module list depends on it |
 | `.harvestAreaTarget` | `NA` | harvested area per year in true ha, for either planner (see [A common harvested area](#a-common-harvested-area)); `NA` keeps each planner's own harvest level |
+| `.fire` | `"none"` | fire: `"none"` or `"scfm"` (scfm burns; the burned cells become applied wildfire rows, lose their cohorts and regenerate by LandR's serotiny and resprouting, in the fire year; see [docs/fire.md](docs/fire.md)); set near the top of `global.R`, as `.planner` is |
 | `.rep` | `1L` | replicate number (output folder only) |
 | `.seed` | `1L` | random seed of the simulation years, set with `set.seed()` after the module inits |
 | `.overwrite` | `FALSE` | `TRUE` deletes an earlier run's yearly files and run manifest in the output folder first |
@@ -87,7 +89,7 @@ Each run writes to its own folder,
 `outputs/<unit>/<harvestType>_R<rotationAge>/<prescription>/rep<rep>/` (`natural` when
 `.prescription` is `NA`); the yearly planned, applied and mass-balance tables are in its
 `disturbanceTable/` folder. Settings not in the folder name (`.endYear`, `.bcLevel`, `.thlbAge`,
-`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.harvestAreaTarget`, `.seed`) do not change it, so runs that differ
+`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.harvestAreaTarget`, `.fire`, `.seed`) do not change it, so runs that differ
 only in those need different `.rep` values or a different `outputRoot`.
 
 `harvestConstraints_BC` also writes, in the run's output folder, `harvestConstraintZones.tif` (one

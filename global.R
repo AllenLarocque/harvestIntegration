@@ -1,6 +1,7 @@
 ## LandR forest growth with harvest on a BC Timber Supply Area, through the harvest chain
 ##   planner (plan) -> disturbanceApply_LandR (apply) -> regenerate_LandR (replant)
-## which runs each year before LandR growth (Biomass_core). No fire, no CBM yet. The planner reads
+## which runs each year before LandR growth (Biomass_core). Fire is optional (`.fire`, R/fire.R and
+## docs/fire.md): a fire module's burns become applied wildfire rows of the same chain. No CBM yet. The planner reads
 ## the shared stand inventory (standInventory_LandR, built each year before the harvest) and the
 ## shared THLB and harvest constraints (harvestConstraints_BC, built once at init). The planner is
 ## set by `.planner`: "simple" (simpleHarvestPlanning, a Hanzlik cut each year) or "ws3"
@@ -25,12 +26,18 @@ if (!exists("outputRoot")) outputRoot <- "outputs"
 source("R/launcherSetup.R")
 source("R/checks.R")
 source("R/studyArea.R")
+source("R/fire.R")
 
 ## The harvest planner: "simple" (simpleHarvestPlanning) or "ws3" (biomass_ws3Harvest with
 ## biomass_yieldTablesWS3). Set here rather than in `defaultDots` because the module list, packages,
 ## parameters and outputs below depend on it, and not all of setupProject()'s arguments see the dots.
 if (!exists(".planner")) .planner <- "simple"
 checkPlanner(.planner)
+## Fire (R/fire.R): "none" (no fire, as before) or "scfm". Burned cells become applied wildfire rows
+## and lose their cohorts (disturbanceApply_LandR), then regenerate by LandR's serotiny and
+## resprouting (regenerate_LandR), in the fire year. Set here, as .planner is.
+if (!exists(".fire")) .fire <- "none"
+checkFire(.fire)
 startYear <- 2025      # the first simulated year; also ws3's period 0
 ws3PeriodLength <- 10L # years per ws3 planning period, and between its plans (ws3 planner only)
 launcherProjectLibrary()
@@ -63,6 +70,7 @@ out <- SpaDES.project::setupProject(
   .prescription = .prescription,
   .planner = .planner,
   .harvestAreaTarget = .harvestAreaTarget,
+  .fire = .fire,
   .rep = .rep,
   .seed = .seed,
   .overwrite = .overwrite,
@@ -99,13 +107,17 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
               , "AllenLarocque/harvestConstraints_BC@801e4db5997a9296c2986e540e5d6ae36d28c6bf"    # THLB and harvest-constraint zones and rules
               , "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26"         # growth
-              , "AllenLarocque/standInventory_LandR@3de072f1bca4d0a4f99091485da5efc4d857f262"     # stand inventory, each year before the harvest
-              , "AllenLarocque/disturbanceApply_LandR@49141c682d32d673a8f9ba4b44020a280e08b328"   # apply: removes the planned biomass
-              , "AllenLarocque/regenerate_LandR@70ed8c480399ff69a7992ee31e9ffb6fa5516755"         # replant: regenPrescriptions
-              , plannerModules(.planner)),                                                        # plan (R/launcherSetup.R)
+              , "AllenLarocque/standInventory_LandR@3a62dd5ee3bb7a33ea919231b05fabe46e094313"     # stand inventory, each year before the harvest
+              , "AllenLarocque/disturbanceApply_LandR@f8c4c12f83d77f5d5b1761c3d6c5a1e790cdc883"   # apply: removes the planned biomass (and burned cohorts)
+              , "AllenLarocque/regenerate_LandR@3784e134adb106e3ec1ff14dee6cc0906c295287"         # replant: regenPrescriptions (and post-fire regeneration)
+              , plannerModules(.planner)                                                          # plan (R/launcherSetup.R)
+              , fireModules(.fire)),                                                              # fire (R/fire.R)
   times = list(start = startYear, end = .endYear),
   ## the project's own library; module reqdPkgs are added by setupProject
-  packages = c("AllenLarocque/disturbanceTable@a38702bde0351b4797d037264fa85957de2a4647" # the disturbance table the chain shares
+  ## (the fire slot's packages come first: scfm's modules ask for PredictiveEcology/scfmutils, and the
+  ## fork's commit, which has the fire multiplier, must be the one installed)
+  packages = c(firePackages(.fire)                                                       # R/fire.R
+               , "AllenLarocque/disturbanceTable@1c7e598250e005df4d21762e9a79dccfc18b04e6" # the disturbance table the chain shares
                , "AllenLarocque/integrationSchemas@ade0c04fc75f1fd20d6475f02e93b2a245fd1b68 (>= 0.3.0)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@development (>= 3.2.1.9053)"
                , "PredictiveEcology/timberSupply@development (>= 0.0.0.9005)" # bcManagementUnit(); as harvestConstraints_BC needs
@@ -146,7 +158,7 @@ out <- SpaDES.project::setupProject(
                               harvestPriority = 2.5,        # before apply (3) and replant (3.5), before growth (5, 6)
                               harvestAreaTarget = .harvestAreaTarget), # NA: even flow of volume
     disturbanceApply_LandR = list(checkMassBalance = TRUE)    # massBalance_<year>.csv next to planned/applied
-  ),
+  ) |> utils::modifyList(fireParams(.fire)),  # the fire slot's parameters (R/fire.R); none for "none"
   ## objects; each may use the ones above it. The area, in longitude/latitude: the management unit from
   ## the BC Data Catalogue, downloaded once through prepInputs() (R/studyArea.R)
   .area = bcManagementUnitArea(.unit, destinationPath = paths$inputPath),
@@ -176,7 +188,11 @@ out <- SpaDES.project::setupProject(
                  fun = "saveRDS", package = "base"),
     if (.planner == "simple")  # simpleHarvestPlanning's
       data.frame(objectName = "cumulativeHarvestMap", saveTime = times$start:.endYear,
-                 fun = "writeRaster", package = "terra"))
+                 fun = "writeRaster", package = "terra"),
+    if (.fire != "none")  # each year's burn map (saved at the end of the year, after the burn), and
+      ## the last pixel groups (NA = off the landscape, where burns are not recorded; scripts/check-run.R)
+      data.frame(objectName = c(rep("rstCurrentBurn", .endYear - times$start + 1), "pixelGroupMap"),
+                 saveTime = c(times$start:.endYear, .endYear), fun = "writeRaster", package = "terra"))
 )
 ## parameters of the modules in this run only (the other planner's are dropped)
 out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules))]
@@ -212,7 +228,7 @@ if (out$.planner == "ws3") {
 initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData", "Biomass_borealDataPrep",
                "Biomass_speciesParameters", "Biomass_core", "Biomass_yieldTables", "harvestConstraints_BC",
                "standInventory_LandR", "simpleHarvestPlanning", "biomass_yieldTablesWS3", "biomass_ws3Harvest",
-               "disturbanceApply_LandR", "regenerate_LandR")
+               "disturbanceApply_LandR", "regenerate_LandR", fireInitOrder)
 out$loadOrder <- union(intersect(initOrder, unlist(out$modules)), unlist(out$modules))
 
 if (isTRUE(doRun)) {
@@ -223,7 +239,7 @@ if (isTRUE(doRun)) {
   prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
                     ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".harvestAreaTarget",
-                    ".rep", ".seed")
+                    ".fire", ".rep", ".seed")
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
                    settings = effectivePlannerSettings(stats::setNames(out[settingNames], sub("^\\.", "", settingNames)),
                                                        out$.planner))

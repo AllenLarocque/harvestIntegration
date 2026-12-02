@@ -1,0 +1,178 @@
+## The fire slot (R/fire.R): fire goes through the project's disturbance framework, and the fire model
+## is swapped by changing only the module list and the burn priority. Stand-ins for scfmSpread and
+## fireSense_burn (fixtures/fireModules: the real modules' names, `burn` event and priority, and each
+## one's rstCurrentBurn convention) run with the pinned disturbanceApply_LandR and regenerate_LandR
+## (modules/) and the project's parameters, fireParams(), on a 4 x 4 landscape. No fit and no data
+## are needed. Needs the project library (SpaDES.core, LandR, disturbanceTable, terra) and testthat;
+## the two framework modules must be checked out in modules/. fireFrameworkParams() is the part of
+## fireParams() that both fire models share. Quick:
+##   Rscript -e 'testthat::test_file("tests/testthat/test-fireSwap.R")'
+
+source(testthat::test_path("..", "..", "R", "fire.R"))
+suppressPackageStartupMessages(library(data.table))
+
+fireModulePath <- function() {
+  root <- normalizePath(testthat::test_path("..", ".."))
+  fw <- file.path(root, "modules", c("disturbanceApply_LandR", "regenerate_LandR"))
+  if (!all(file.exists(file.path(fw, paste0(basename(fw), ".R")))))
+    testthat::skip("modules/disturbanceApply_LandR or modules/regenerate_LandR is not checked out")
+  ## one module folder holding the stand-ins and the framework modules
+  mp <- tempfile("fireModules_")
+  dir.create(mp)
+  for (m in fw) file.symlink(m, file.path(mp, basename(m)))
+  file.copy(list.files(testthat::test_path("fixtures", "fireModules"), full.names = TRUE),
+            mp, recursive = TRUE)
+  mp
+}
+
+## pixelGroup 1 (cells 1-8): aspen 40 y (resprouts), pine 60 y (serotinous); pixelGroup 2 (cells 9-16):
+## pine 100 y. Every regeneration draw succeeds (light, establishment and resprouting probabilities 1),
+## so the result does not depend on the random numbers.
+fireLandscape <- function() {
+  rtm <- terra::rast(nrows = 4, ncols = 4, xmin = 0, xmax = 400, ymin = 0, ymax = 400,
+                     crs = "EPSG:3005", vals = 1L)
+  pgm <- terra::rast(rtm, vals = rep(1:2, each = 8L))
+  erm <- terra::rast(rtm, vals = 1L)
+  levels(erm) <- data.frame(ID = 1L, ecoregionGroup = "1_01")
+  sp <- factor(c("Pinu_con", "Popu_tre"))
+  list(
+    rasterToMatch = rtm,
+    pixelGroupMap = pgm,
+    ecoregionMap = erm,
+    cohortData = data.table(pixelGroup = c(1L, 1L, 2L), ecoregionGroup = factor("1_01"),
+                            speciesCode = factor(c("Popu_tre", "Pinu_con", "Pinu_con"), levels = levels(sp)),
+                            age = c(40L, 60L, 100L), B = c(3000L, 5000L, 8000L),
+                            mortality = 0L, aNPPAct = 0L),
+    species = data.table(speciesCode = sp, postfireregen = c("serotiny", "resprout"),
+                         resproutage_min = c(0L, 10L), resproutage_max = c(0L, 150L),
+                         resproutprob = c(0, 1), shadetolerance = c(1, 1), sexualmature = c(20L, 10L),
+                         longevity = c(250L, 150L)),
+    speciesEcoregion = data.table(ecoregionGroup = factor("1_01"), speciesCode = sp,
+                                  establishprob = c(1, 1), maxB = c(10000L, 10000L),
+                                  maxANPP = c(300L, 300L), year = 0L),
+    sufficientLight = data.frame(speciesshadetolerance = 1:5, X0 = 1, X1 = 1, X2 = 1, X3 = 1, X4 = 1, X5 = 1),
+    inactivePixelIndex = integer(0),
+    treedFirePixelTableSinceLastDisp = data.table(pixelIndex = integer(), pixelGroup = integer(),
+                                                  burnTime = numeric())
+  )
+}
+
+## A simulation of `fire` ("scfm" or "fireSense"): cells 2, 3 and 10 burn in year 1, nothing in
+## year 2. The configuration is the project's (fireParams()); the two differ only in the module list
+## and the priorities that follow the burn priority.
+fireSim <- function(fire, end = 2) {
+  producer <- fireProducer(fire)
+  params <- fireFrameworkParams(fire)[c("disturbanceApply_LandR", "regenerate_LandR")]
+  params$disturbanceApply_LandR$checkMassBalance <- TRUE
+  params[[producer]] <- list(burnYears = 1, burnCells = c(2L, 3L, 10L))
+  params$.globals <- list(verbose = FALSE)
+  out <- tempfile("fireOut_")
+  SpaDES.core::simInit(times = list(start = 1, end = end),
+                       modules = c(producer, "disturbanceApply_LandR", "regenerate_LandR"),
+                       params = params, objects = fireLandscape(),
+                       paths = list(modulePath = fireModulePath(), outputPath = out,
+                                    inputPath = tempfile(), cachePath = tempfile(),
+                                    scratchPath = tempfile()))
+}
+
+## the cohorts of each cell, independent of pixel-group numbering
+cellCohorts <- function(cohortData, pixelGroupMap) {
+  pg <- terra::values(pixelGroupMap, mat = FALSE)
+  cd <- cohortData[, c("pixelGroup", "speciesCode", "age", "B")]
+  out <- cd[data.table(pixelIndex = seq_along(pg), pixelGroup = pg), on = "pixelGroup",
+            allow.cartesian = TRUE]
+  out[, speciesCode := as.character(speciesCode)]
+  out[, pixelGroup := NULL]
+  setorderv(out, c("pixelIndex", "speciesCode", "age"), na.last = TRUE)[]
+}
+
+fireFile <- function(sim, prefix, year)
+  fread(file.path(SpaDES.core::outputPath(sim), "disturbanceTable", sprintf("%s_%d.csv", prefix, year)))
+
+test_that(".fire = 'none' adds no module, package or parameter", {
+  expect_identical(fireModules("none"), character())
+  expect_identical(firePackages("none"), character())
+  expect_identical(fireParams("none"), list())
+  expect_error(checkFire("fireSense"), ".fire must be one of")
+})
+
+test_that("the configurations differ only in the producer and the priorities after its burn", {
+  a <- fireParams("scfm")
+  expect_identical(a[names(a) != "scfmDataPrep"], fireFrameworkParams("scfm"))
+  b <- fireFrameworkParams("fireSense")
+  expect_identical(names(a)[names(a) != "scfmDataPrep"], names(b))
+  expect_identical(b$disturbanceApply_LandR$fireSource, "fireSense_burn")
+  expect_identical(a$regenerate_LandR$postFireTypes, b$regenerate_LandR$postFireTypes)
+  expect_identical(a$standInventory_LandR, b$standInventory_LandR)
+  expect_identical(a$disturbanceApply_LandR, list(fireApplyPriority = 7.55, fireSource = "scfmSpread"))
+  expect_identical(a$regenerate_LandR, list(postFireRegenPriority = 7.6, postFireTypes = "wildfire"))
+  expect_identical(a$standInventory_LandR, list(standReplacingTypes = "wildfire"))
+  expect_equal(unlist(fireEventPriorities("fireSense")), c(apply = 5.18, regen = 5.23))
+  ## fireSense's events come before Biomass_core's growth (6)
+  expect_true(fireEventPriorities("fireSense")$regen < 6)
+})
+
+test_that("scfm and fireSense stand-ins give the same fire effects through the framework", {
+  withr::local_options(LandR.assertions = TRUE)
+  res <- fireRows <- list()
+  for (fire in c("scfm", "fireSense")) {
+    set.seed(1)
+    sim <- SpaDES.core::spades(fireSim(fire, end = 1), debug = FALSE)
+    done <- SpaDES.core::completed(sim)
+    ## burn, then record and remove, then regenerate, at the priorities of R/fire.R
+    pr <- c(fireBurnPriority(fire), unlist(fireEventPriorities(fire)))
+    got <- c(done[moduleName == fireProducer(fire) & eventType == "burn"]$eventPriority,
+             done[eventType == "applyFire"]$eventPriority,
+             done[eventType == "postFireRegen"]$eventPriority)
+    expect_equal(got, unname(pr))
+    res[[fire]] <- cellCohorts(sim$cohortData, sim$pixelGroupMap)
+    f <- fireFile(sim, "appliedFire", 1)
+    expect_true(all(f$source == fireProducer(fire)))
+    fireRows[[fire]] <- f[, -"source"]
+    ## fire mass balance: what the rows record is what left the pixels
+    mb <- fireFile(sim, "massBalanceFire", 1)
+    expect_equal(mb$relDiff, 0)
+    expect_equal(mb$removedB_total, 2 * (3000 + 5000) + 8000)
+    ## LandR's table of burned pixels
+    expect_identical(sort(sim$treedFirePixelTableSinceLastDisp$pixelIndex), c(2L, 3L, 10L))
+  }
+  expect_identical(res$scfm, res$fireSense)
+  expect_identical(fireRows$scfm, fireRows$fireSense)
+
+  cc <- res$scfm
+  burned <- c(2L, 3L, 10L)
+  ## one row per burned cohort, severity 1, the cohort's biomass
+  expect_identical(fireRows$scfm$pixelIndex, c(2L, 2L, 3L, 3L, 10L))
+  expect_true(all(fireRows$scfm$severity == 1 & fireRows$scfm$type == "wildfire"))
+  ## the burned cohorts are gone; pine regenerated by serotiny everywhere, aspen resprouted where it grew
+  expect_false(any(cc[pixelIndex %in% burned]$age %in% c(40L, 60L, 100L)))
+  expect_identical(cc[pixelIndex %in% burned, paste(pixelIndex, speciesCode)],
+                   c("2 Pinu_con", "2 Popu_tre", "3 Pinu_con", "3 Popu_tre", "10 Pinu_con"))
+  ## unburned cells are unchanged
+  before <- fireLandscape()
+  expect_identical(cc[!pixelIndex %in% burned],
+                   cellCohorts(before$cohortData, before$pixelGroupMap)[!pixelIndex %in% burned])
+})
+
+test_that("a year without fire (fireSense: an all-NA map) changes nothing", {
+  withr::local_options(LandR.assertions = TRUE)
+  for (fire in c("scfm", "fireSense")) {
+    set.seed(1)
+    sim <- SpaDES.core::spades(fireSim(fire, end = 1), debug = FALSE)
+    year1 <- cellCohorts(sim$cohortData, sim$pixelGroupMap)
+    SpaDES.core::end(sim) <- 2
+    sim <- SpaDES.core::spades(sim, debug = FALSE)
+    burn2 <- terra::values(sim$rstCurrentBurn, mat = FALSE)
+    if (fire == "fireSense") expect_true(all(is.na(burn2))) else expect_true(all(burn2 %in% 0))
+    expect_identical(nrow(fireFile(sim, "appliedFire", 2)), 0L)
+    expect_identical(cellCohorts(sim$cohortData, sim$pixelGroupMap), year1)
+  }
+})
+
+test_that("the scfm pin matches the modules/scfm gitlink", {
+  root <- normalizePath(testthat::test_path("..", ".."))
+  skip_if_not(file.exists(file.path(root, ".git")), "not a git checkout")
+  gitlink <- system2("git", c("-C", shQuote(root), "ls-files", "-s", "modules/scfm"), stdout = TRUE)
+  expect_match(paste(gitlink, collapse = ""), scfmCommit, fixed = TRUE)
+  expect_true(all(grepl(paste0("@", scfmCommit, "/modules/"), fireModules("scfm"))))
+})

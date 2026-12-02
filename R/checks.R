@@ -14,8 +14,9 @@
 
 runManifestFile <- function(outputPath) file.path(outputPath, "runManifest.dcf")
 
-## The yearly files disturbanceApply_LandR writes, in <outputPath>/disturbanceTable/
-yearlyFilePattern <- "^(planned|applied|massBalance)_[0-9]+\\.csv$"
+## The yearly files disturbanceApply_LandR writes, in <outputPath>/disturbanceTable/ (appliedFire_
+## and massBalanceFire_ only with fire)
+yearlyFilePattern <- "^(planned|applied|massBalance|appliedFire|massBalanceFire)_[0-9]+\\.csv$"
 
 ## Before a run: stops if <outputPath>/disturbanceTable/ already holds yearly files (from an earlier
 ## or interrupted run), unless `overwrite` is TRUE; then that folder and the run manifest are deleted
@@ -155,6 +156,40 @@ checkPlannedVsApplied <- function(outputPath) {
   count <- function(files) vapply(as.character(years), function(y)
     if (y %in% names(files)) nCells(files[[y]]) else NA_integer_, integer(1), USE.NAMES = FALSE)
   data.table::data.table(year = years, plannedCells = count(planned), appliedCells = count(applied))
+}
+
+## ---- Fire ----
+
+## Fire per year, for a run with fire (.fire other than "none"): a data.table with year, burnedCells
+## (cells with rstCurrentBurn > 0 in that year's saved map rstCurrentBurn_year<year>.tif that are on
+## the landscape, i.e. not NA in the run's grid), fireRowCells (distinct pixelIndex values in
+## appliedFire_<year>.csv), fireRows, burned_ha (true cell areas, `cellHa`), removed_t (biomass removed
+## by fire, t) and the fire mass balance (massBalanceFire_<year>.csv: removedB_total, deltaB, relDiff).
+## `landscape` is a logical vector over the grid's cells: TRUE where a cell has a pixel group (the
+## fire event records only those). Stops unless the run manifest records a completed run whose years
+## are exactly the years of the appliedFire_ files.
+fireByYear <- function(outputPath, cellHa, landscape) {
+  years <- completedRunYears(outputPath)
+  files <- disturbanceTableFiles(outputPath, "appliedFire")
+  checkRunYears(names(files), years, "appliedFire", outputPath)
+  mb <- data.table::rbindlist(lapply(disturbanceTableFiles(outputPath, "massBalanceFire"),
+                                     data.table::fread))
+  data.table::rbindlist(lapply(names(files), function(y) {
+    f <- data.table::fread(files[[y]], select = c("pixelIndex", "removedB"))
+    burnFile <- file.path(outputPath, sprintf("rstCurrentBurn_year%s.tif", y))
+    burned <- if (file.exists(burnFile)) {
+      v <- terra::values(terra::rast(burnFile), mat = FALSE)
+      sum(!is.na(v) & v > 0 & landscape)
+    } else NA_integer_
+    m <- mb[mb$year == as.integer(y)]
+    data.table::data.table(
+      year = as.integer(y), burnedCells = burned, fireRowCells = length(unique(f$pixelIndex)),
+      fireRows = nrow(f), burned_ha = sum(cellHa[unique(f$pixelIndex)]),
+      removed_t = sum(f$removedB * cellHa[f$pixelIndex] * 1e4) / 1e6,
+      fireRemovedB = if (nrow(m)) m$removedB_total else NA_real_,
+      fireDeltaB = if (nrow(m)) m$deltaB else NA_real_,
+      fireRelDiff = if (nrow(m)) m$relDiff else NA_real_)
+  }))
 }
 
 ## ---- Harvest constraints ----

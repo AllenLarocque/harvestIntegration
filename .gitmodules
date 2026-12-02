@@ -40,3 +40,6 @@
 [submodule "modules/biomass_yieldTablesWS3"]
 	path = modules/biomass_yieldTablesWS3
 	url = https://github.com/AllenLarocque/biomass_yieldTablesWS3
+[submodule "modules/scfm"]
+	path = modules/scfm
+	url = https://github.com/AllenLarocque/scfm
