@@ -65,8 +65,8 @@ The settings are the `defaultDots` in `global.R`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `.unit` | `"TSA40"` | BC Timber Supply Area or Tree Farm Licence (e.g. `"TSA24"`, `"TFL48"`) |
-| `.harvestType` | `"clearcut"` | or `"partial"` (dominant species only) |
-| `.rotationAge` | `100` | Hanzlik rotation age |
+| `.harvestType` | `"clearcut"` | or `"partial"` (dominant species only; simple planner only: ws3 stops on it) |
+| `.rotationAge` | `100` | Hanzlik rotation age of the simple planner; ws3 does not use it (it then only names the output folder; the manifest records `rotationAgeUsed = NA`) |
 | `.endYear` | `2035` | last simulated year (start is 2025) |
 | `.bcLevel` | `"ZONE"` | BEC level for ecoregions: `"ZONE"` or `"SUBZONE"` |
 | `.thlbAge` | `160L` | age at which a stand must reach 6000 g/m2 to be loggable (outside the official THLB's coverage) |
@@ -137,6 +137,13 @@ does not always honour it: it may bind an existing Python environment (here
 then needs pypi.org). So right after `py_require()`, before the data preparation, `global.R`
 checks the version ws3 reports (`checkWs3Version()`, `R/launcherSetup.R`) and stops unless it is
 1.0.5.
+
+Settings ws3 does not honour stop the run at once (`checkPlannerSettings()`, `R/launcherSetup.R`), so
+a run is never labelled with a treatment it did not get: `.harvestType` must be `"clearcut"` (ws3
+plans whole-pixel clearcuts) and `.standInventory` must be `TRUE` (ws3 reads its stands from
+`standInventory` here). `.rotationAge` is not used by ws3: its harvest level comes from its
+objective, the yield curves and the `harvestConstraints` rules. The run manifest records what the
+planner used: `rotationAgeUsed` (`NA` for ws3) and a `plannerNote`.
 `biomass_ws3Harvest` runs with:
 
 | Parameter | Value | |
@@ -163,7 +170,9 @@ Two settings keep ws3 runs reproducible and correct:
 - ws3's spatial allocation picks cells with Python's `numpy.random`, which `set.seed()` does not
   reach. `global.R` also seeds Python's `random` and `numpy.random` with `.seed`
   (`reticulate::py_set_seed()`) and sets `PYTHONHASHSEED` before Python starts. Two runs with the
-  same seed then plan the same cells in every year (checked on TSA 40, 2025–2035).
+  same seed then plan the same cells in every year (checked on TSA 40, 2025–2035). The hash seed is
+  read only when Python starts, so `global.R` stops (`checkPythonHashSeed()`) if Python is already
+  running in the session without it (e.g. a second `source("global.R")`): start a fresh R session.
 - The inits of the two ws3 modules are not cached (`.useCache = FALSE`): `biomass_ws3Harvest`'s init
   makes the ws3 model, a Python object that a cached init cannot restore (the plan then fails with
   `'NoneType' object has no attribute 'dtypes'`), and `biomass_yieldTablesWS3`'s init loads its
@@ -206,8 +215,9 @@ y' - y in a later year y' while it has no cohorts, so it stops being young once 
 clearcut reach `belowAge`; once it is back in the inventory (regenerated), its inventory age counts.
 Other pixels take their inventory age. `ok` is TRUE when the young area is at most `maxShare` x
 zone area; `withinOneCell` when it is at most that plus one cell (the zone's largest true cell
-area): ws3 allocates whole cells, so a year's cut can exceed a binding cap by up to one cell per
-zone per year. A missing `applied_` file of a run year, or an inventory file holding another year,
+area), a diagnostic: ws3 allocates whole cells, one development type and age at a time, so a year's
+cut can go over a binding cap by a fraction of a cell or more. It is not a bound the planner
+guarantees. A missing `applied_` file of a run year, or an inventory file holding another year,
 stops the check. The other columns give the
 rule, the areas, the excess over the cap and the area cut in the zone that year (a zone over its cap
 with no cut that year was over before; ws3 plans no harvest in a zone that is over its cap at the
@@ -398,7 +408,8 @@ little THLB. Forested area is the zone's pixels with a `standInventory` row (end
 
 ## Results: the ws3 planner (TSA 40, 2025–2035)
 
-Run W: `.planner <- "ws3"`, seed 1, natural regeneration, the defaults otherwise; compared with run
+Run W was made with biomass_ws3Harvest at 30f170d, before the module kept its cut cells across plans
+(see run W2 below for the current pin). Run W: `.planner <- "ws3"`, seed 1, natural regeneration, the defaults otherwise; compared with run
 B above (`simpleHarvestPlanning`, same seed, same THLB, constraints and inventory). Areas are true
 cell areas; removed biomass is the applied rows' `removedB` times the true cell area.
 
@@ -412,7 +423,7 @@ cell areas; removed biomass is the applied rows' `removedB` times the true cell 
 | Mass balance, largest yearly `relDiff` | 0 | 0 |
 | Planned cells in no-harvest zones (`checkNoHarvestZones()`) | 0 | 0 |
 | Planned cells outside the THLB | 0 | |
-| Zone shares (`checkZoneShares()`) | 32 of 33 rows `ok`; one (visualQuality_R, 2035, +0.18 ha) within one cell | 24 of 33 rows `ok`: visualQuality_R not `ok` from 2027 (3.00%, 0.4 ha over, within one cell) and over by more than one cell from 2028 (8.8% in 2035); the other two zones `ok` every year (measured on the rerun below, which plans the same rows) |
+| Zone shares (`checkZoneShares()`) | 32 of 33 rows `ok` (strict); the exception, visualQuality_R in 2035 (+0.18 ha), is the first year of the second plan, which did not count the earlier cuts (see run W2) | 24 of 33 rows `ok`: visualQuality_R not `ok` from 2027 (3.00%, 0.4 ha over, within one cell) and over by more than one cell from 2028 (8.8% in 2035); the other two zones `ok` every year (measured on the rerun below, which plans the same rows) |
 | Development types left out of the plan for lack of a yield curve | none (no warning) | |
 | ws3 plan event, 2025 / 2035 | 97 s / 77 s | |
 | Wall time, peak memory | 4.9 min, 10.0 GB | 10.5 min, 14.3 GB |
@@ -437,7 +448,7 @@ volume, and ws3's volume is known per period only, above):
 
 | Zone (`maxShareBelowAge`) | cap | zone area | largest young share (year) | area cut 2025–2035 |
 |---|---|---|---|---|
-| visualQuality_R | 3% below 19 | 8 232 ha | 3.002% (2035), 0.18 ha over the cap (not `ok`), within one cell | 241 ha |
+| visualQuality_R | 3% below 19 | 8 232 ha | 3.002% (2035), 0.18 ha over the cap (not `ok`; first year of the second plan) | 241 ha |
 | visualQuality_PR | 10% below 19 | 65 427 ha | 6.4% (2035) | 3 139 ha |
 | visualQuality_M | 20% below 20 | 129 504 ha | 9.0% (2035) | 10 885 ha |
 
@@ -446,12 +457,16 @@ volume, and ws3's volume is known per period only, above):
   maximises the volume harvested over 10 periods of 10 years, with an even flow within 5% between
   periods and a minimum harvest age of 40 (the module defaults). Neither is an allowable annual cut.
 - The harvest falls in 2034 and 2035: the end of the first plan's period, and the second plan
-  (made in 2035 from the inventory then, with 21 000 ha a year cut since 2025 and those cells, which
-  have no cohorts yet, left out of the plan) plans less.
+  (made in 2035 from the inventory then, after 21 000 ha a year cut since 2025) plans less. At
+  30f170d the cut cells, which have no cohorts yet, were left out of the second plan, so it did not
+  count them in the zone shares; the module now keeps them (run W2).
 - visualQuality_R, as measured by `checkZoneShares()`: 84, 48, 36 and 24 ha cut in 2025–2028 and
   none in 2029–2034; young share 1.39% (2025), 2.49% (2028–2030), 2.42% (2031–2034), and 3.002% in 2035 after 48 ha cut by the second
   plan. The run's log has no message of a zone over its cap at the start of a period (the case where
   ws3 plans no harvest in the zone).
+- The 0.18 ha in 2035 is not whole-cell rounding: the second plan did not see the zone's earlier
+  cuts, and its plan, had it run on, would have taken visualQuality_R above 4% (fixed in the module;
+  run W2 below).
 - The run reused the cached data preparation; its wall time excludes downloads and the data
   preparation of a first run.
 - Regression of the default planner: run B's settings rerun on this version of the project
@@ -473,6 +488,58 @@ The tables are printed by `scripts/check-2c.R`, which also writes `perYear.csv` 
 scripts/runMeasured.sh logs/run-2c-W.log '.planner <- "ws3"; outputRoot <- "outputs/check-2c-ws3"; source("global.R"); source("scripts/saveRunObjects.R")'
 Rscript --no-init-file scripts/check-2c.R   # needs data.table and terra
 ```
+
+## Results: the ws3 planner over two plans (TSA 40, 2025–2044, run W2)
+
+Run W2: as run W, with biomass_ws3Harvest at ef77410, which keeps its cut cells across plans (a cut
+cell with no cohorts at a later plan enters it in its zones as a young, never-harvested stand aged
+since its cut), to 2044, so that it covers two full plans (2025 and 2035):
+`scripts/runMeasured.sh logs/run-2c-W2.log '.planner <- "ws3"; .endYear <- 2044; outputRoot <- "outputs/check-2c-ws3-2044"; source("global.R"); source("scripts/saveRunObjects.R")'`,
+then `Rscript --no-init-file scripts/check-2c.R outputs check-2c-ws3-2044`.
+
+| | W2 (ws3, 2025–2044) |
+|---|---|
+| Harvested area | 329 638 ha (201 062 ha in 2025–2034, 128 576 ha in 2035–2044) |
+| Removed biomass | 56.34 Mt |
+| ws3's planned volume, first period of each plan | 35.8 M m3 (2025), 30.8 M m3 (2035) |
+| Planned = applied cells, every year | yes |
+| Mass balance, largest yearly `relDiff` | 0 |
+| Planned cells in no-harvest zones | 0 |
+| ws3 plan event, 2025 / 2035 | 90 s / 71 s |
+| Wall time, peak memory | 5.3 min, 10.4 GB |
+
+Zone shares (`checkZoneShares()`, 20 years per zone):
+
+| Zone | cap | rows `ok` 2025–2035 | rows `ok` 2025–2044 | largest young share | largest excess | area cut 2025–2044 | on the pixels the 2035 plan could see: rows `ok` 2035–2044, largest share |
+|---|---|---|---|---|---|---|---|
+| visualQuality_R | 3% below 19 | 11 of 11 | 12 of 20 (not `ok` 2036–2043) | 5.15% (2039–2043) | 181 ha | 241 ha | 10 of 10, 2.93% |
+| visualQuality_PR | 10% below 19 | 11 of 11 | 15 of 20 (not `ok` 2037, 2039, 2041–2043) | 10.65% (2043) | 439 ha | 5 325 ha | 10 of 10, 7.93% |
+| visualQuality_M | 20% below 20 | 11 of 11 | 20 of 20 | 14.1% (2044) | (under) | 13 940 ha | 10 of 10, 10.8% |
+
+- Within the first plan and at the second plan's start the caps hold: 33 of 33 rows `ok` for
+  2025–2035 (visualQuality_R 2.56% in 2035, where run W had 3.002%). The second plan counts the earlier
+  cuts: it cuts 48 ha in visualQuality_R, spread over 2035–2039 (12, 12, 12, 6 and 6 ha) instead of
+  in 2035 alone, and none in 2040–2044 (run W's second plan, at the old pin, would have taken the
+  zone above 4%).
+- The caps do not hold in 2036–2043, and the cause is not the plan's cuts: in 2036, pixels the 2035
+  plan did not hold (no inventory row then) and that were never cut enter the inventory with young
+  cohorts (age 11 in 2036): 32 such pixels (193 ha) in visualQuality_R, about 2 000 ha in
+  visualQuality_PR, 25 580 pixels in the 2044 inventory over the whole unit. `checkZoneShares()`
+  counts them in the zone and as young; no plan can foresee them. On the pixels the 2035 plan could
+  see (its inventory, the cut cells, and later cuts) every zone stays under its cap in every year
+  (`zoneSharesPlanPopulation.csv`, last column above).
+- The 2044 drop (visualQuality_R 0.5%) is mainly an artefact of the inventory ages: every cut cell
+  that has regenerated re-enters the inventory in 2036 at age 11, whatever its cut year, and from
+  then on `checkZoneShares()` takes its inventory age, so in 2044 all of them count as 19 (no longer
+  young) although those cut after 2025 are younger since their cut. The 2044 young shares are
+  therefore understated. The 2035–2043 rows are unaffected (all those cells count as young there
+  either way); the new cohorts above reaching 19 add to the drop.
+- So, across plans, ws3 holds the caps on the area it plans; area that becomes young forest after a
+  plan without being cut by it (here regeneration on unstocked pixels) can push a zone over its cap
+  until the next plan, which then sees it (and closes the zone if it is over). Holding the caps
+  strictly would need headroom for such ingrowth, or yearly replanning; not done here.
+- `withinOneCell` is a diagnostic only: ws3 allocates each development type and age separately, so a
+  year's cut can exceed a binding cap by a fraction of a cell or more; no general bound is claimed.
 
 ## Modules
 

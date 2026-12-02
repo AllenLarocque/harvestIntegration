@@ -66,8 +66,9 @@ out <- SpaDES.project::setupProject(
   .seed = .seed,
   .overwrite = .overwrite,
   defaultDots = list(.unit = "TSA40",               # a BC Timber Supply Area or Tree Farm Licence, e.g. "TSA24", "TFL48"
-                     .harvestType = "clearcut",     # or "partial" (dominant species only)
-                     .rotationAge = 100,            # Hanzlik R; NA uses minAgesToHarvest
+                     .harvestType = "clearcut",     # or "partial" (dominant species only; simple planner only)
+                     .rotationAge = 100,            # Hanzlik R of the simple planner; NA uses minAgesToHarvest.
+                                                    # ws3 does not use it (output folder name only)
                      .endYear = 2035,
                      .bcLevel = "ZONE",             # BEC level for ecoregions: "ZONE" or "SUBZONE"
                      .thlbAge = 160L,               # age at which a stand must reach 6000 g/m2 to be loggable
@@ -180,7 +181,11 @@ out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules
 ## Python, which py_require() must precede). Setup only (doRun FALSE) does not start Python.
 ## PYTHONHASHSEED fixes Python's string hashing (and so the iteration order of its sets) for the
 ## session; it is read when Python starts. The random generators are seeded with .seed below.
+## Settings ws3 does not honour stop here (checkPlannerSettings(), R/launcherSetup.R), as does a
+## Python already started without the hash seed (checkPythonHashSeed()).
 if (out$.planner == "ws3") {
+  checkPlannerSettings(out$.planner, out$.harvestType, out$.standInventory)
+  checkPythonHashSeed()
   Sys.setenv(PYTHONHASHSEED = "0")
   reticulate::py_require(c(paste0("ws3==", ws3Version), "pulp"))  # ws3Version: R/launcherSetup.R
   if (isTRUE(doRun)) checkWs3Version()  # not in setup-only mode (doRun FALSE): Python stays unstarted
@@ -210,7 +215,8 @@ if (isTRUE(doRun)) {
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
                     ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".rep", ".seed")
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
-                   settings = stats::setNames(out[settingNames], sub("^\\.", "", settingNames)))
+                   settings = effectivePlannerSettings(stats::setNames(out[settingNames], sub("^\\.", "", settingNames)),
+                                                       out$.planner))
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache
   ## draw no random numbers and the same inits computed afresh may, so a seed set earlier would make
   ## a run depend on what was cached. The same settings and seed give the same simulation years.
