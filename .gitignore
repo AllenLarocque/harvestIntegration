@@ -12,3 +12,20 @@ logs/
 .secret
 .secrets
 .Restart*
+## scfm's modules, linked from the modules/scfm submodule by setupProject() (.fire = "scfm")
+modules/scfmDataPrep
+modules/scfmIgnition
+modules/scfmEscape
+modules/scfmSpread
+modules/scfmDataPrep
+modules/scfmIgnition
+modules/scfmEscape
+modules/scfmSpread
+modules/scfmDataPrep
+modules/scfmIgnition
+modules/scfmEscape
+modules/scfmSpread
+modules/scfmDataPrep
+modules/scfmIgnition
+modules/scfmEscape
+modules/scfmSpread
