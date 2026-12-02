@@ -43,7 +43,7 @@ plannerModules <- function(planner) {
   switch(checkPlanner(planner),
          simple = "AllenLarocque/simpleHarvestPlanning@de3a1ac26d57f6b3fd26bbfea1a8776b8b448641",
          ws3 = c("AllenLarocque/biomass_yieldTablesWS3@1efe353c1ab374460ba263cde38b296cf989cd7b",
-                 "AllenLarocque/biomass_ws3Harvest@108ff1db45980b01f9e56afb4fa54928d3ec8125"))
+                 "AllenLarocque/biomass_ws3Harvest@3145671385b3d4b446b32064ef5b5d2857715caf"))
 }
 
 ## The planner's first event of the simulation years, as spades(events = list(.stopBefore = ))
