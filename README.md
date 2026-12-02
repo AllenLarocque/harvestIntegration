@@ -75,6 +75,7 @@ The settings are the `defaultDots` in `global.R`:
 | `.includeDeferrals` | `FALSE` | `TRUE` adds the old-growth priority deferral areas as no-harvest zones (a scenario; not in the base case) |
 | `.prescription` | `NA` | regeneration prescription of harvested pixels (`NA` = `"natural"`) |
 | `.planner` | `"simple"` | harvest planner: `"simple"` (`simpleHarvestPlanning`) or `"ws3"` (`biomass_ws3Harvest` with `biomass_yieldTablesWS3`); set near the top of `global.R`, not in `defaultDots`, because the module list depends on it |
+| `.harvestAreaTarget` | `NA` | harvested area per year in true ha, for either planner (see [A common harvested area](#a-common-harvested-area)); `NA` keeps each planner's own harvest level |
 | `.rep` | `1L` | replicate number (output folder only) |
 | `.seed` | `1L` | random seed of the simulation years, set with `set.seed()` after the module inits |
 | `.overwrite` | `FALSE` | `TRUE` deletes an earlier run's yearly files and run manifest in the output folder first |
@@ -86,7 +87,7 @@ Each run writes to its own folder,
 `outputs/<unit>/<harvestType>_R<rotationAge>/<prescription>/rep<rep>/` (`natural` when
 `.prescription` is `NA`); the yearly planned, applied and mass-balance tables are in its
 `disturbanceTable/` folder. Settings not in the folder name (`.endYear`, `.bcLevel`, `.thlbAge`,
-`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.seed`) do not change it, so runs that differ
+`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.harvestAreaTarget`, `.seed`) do not change it, so runs that differ
 only in those need different `.rep` values or a different `outputRoot`.
 
 `harvestConstraints_BC` also writes, in the run's output folder, `harvestConstraintZones.tif` (one
@@ -177,6 +178,24 @@ Two settings keep ws3 runs reproducible and correct:
   makes the ws3 model, a Python object that a cached init cannot restore (the plan then fails with
   `'NoneType' object has no attribute 'dtypes'`), and `biomass_yieldTablesWS3`'s init loads its
   lookup tables into the R session. Both take about a second.
+
+### A common harvested area
+
+`.harvestAreaTarget` (ha per year) sets the planner's parameter `harvestAreaTarget`, so both
+planners can be run at the same harvested area:
+
+- `simpleHarvestPlanning`: each year's cut is that area, in true cell areas (`terra::cellSize()`).
+  The Hanzlik targets (by rotation age, planning area and species) only share it among strata, in
+  proportion to the area each would cut at its own target; each stratum is cut to within half a
+  cell of its share.
+- `biomass_ws3Harvest`: every period of each plan must harvest the target times the period length
+  (an equality constraint of the LP); volume is still maximised, and the even-flow constraint is
+  dropped. The LP counts every cell as the mean true cell area, and ws3's spatial allocation cuts
+  whole cells (rounding each development type and age's yearly area), so the yearly area cut can
+  differ a little from the target.
+
+`NA` (the default) leaves both planners as they were. The manifest's `plannerNote` names the target.
+Not in the output folder name: give runs at different targets different `outputRoot` values.
 
 ### Regeneration prescriptions
 

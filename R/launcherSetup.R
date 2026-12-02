@@ -41,9 +41,9 @@ runOutputPath <- function(unit, harvestType, rotationAge, prescription, rep, roo
 ## biomass_yieldTablesWS3 (its yield curves). Stops on any other value.
 plannerModules <- function(planner) {
   switch(checkPlanner(planner),
-         simple = "AllenLarocque/simpleHarvestPlanning@6fdb49944cdc31a0d50615cfe169f630b519450f",
+         simple = "AllenLarocque/simpleHarvestPlanning@de3a1ac26d57f6b3fd26bbfea1a8776b8b448641",
          ws3 = c("AllenLarocque/biomass_yieldTablesWS3@1efe353c1ab374460ba263cde38b296cf989cd7b",
-                 "AllenLarocque/biomass_ws3Harvest@b01f64a8b7ba034024fb5c54af1505058afcc29d"))
+                 "AllenLarocque/biomass_ws3Harvest@108ff1db45980b01f9e56afb4fa54928d3ec8125"))
 }
 
 ## The planner's first event of the simulation years, as spades(events = list(.stopBefore = ))
@@ -107,12 +107,18 @@ checkPlannerSettings <- function(planner, harvestType, standInventory) {
 ## is .rotationAge for the simple planner (its Hanzlik rotation) and NA for ws3, which ignores it
 ## (ws3's harvest level comes from its objective, the yield curves and the harvestConstraints rules;
 ## .rotationAge then only names the output folder)
+## With a harvestAreaTarget (not NA), the note says so: the area per year is then the target, for
+## either planner (simple: the Hanzlik targets only share it among strata; ws3: no even flow).
 effectivePlannerSettings <- function(settings, planner) {
   ws3 <- checkPlanner(planner) == "ws3"
+  target <- settings[["harvestAreaTarget"]]
+  areaNote <- if (length(target) == 1L && !is.na(target))
+    paste0("; harvestAreaTarget ", target, " ha/yr", if (ws3) " (no even flow)" else
+             " (the Hanzlik targets share it among strata)") else ""
   c(settings, list(rotationAgeUsed = if (ws3) NA else settings[["rotationAge"]],
-                   plannerNote = if (ws3)
+                   plannerNote = paste0(if (ws3)
                      "ws3: whole-pixel clearcuts from standInventory; rotationAge not used (output folder name only)"
-                   else "simple: Hanzlik cut with rotationAge"))
+                   else "simple: Hanzlik cut with rotationAge", areaNote)))
 }
 
 ## Stops if Python has already started without PYTHONHASHSEED=0: the hash seed is read when Python
