@@ -93,7 +93,7 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
-              , "AllenLarocque/harvestConstraints_BC@acadf9ccc93bef1ff679d106e1ec5ebd469f851e"    # THLB and harvest-constraint zones and rules
+              , "AllenLarocque/harvestConstraints_BC@801e4db5997a9296c2986e540e5d6ae36d28c6bf"    # THLB and harvest-constraint zones and rules
               , "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26"         # growth
               , "AllenLarocque/standInventory_LandR@3de072f1bca4d0a4f99091485da5efc4d857f262"     # stand inventory, each year before the harvest
               , "AllenLarocque/disturbanceApply_LandR@49141c682d32d673a8f9ba4b44020a280e08b328"   # apply: removes the planned biomass
