@@ -42,7 +42,7 @@ runOutputPath <- function(unit, harvestType, rotationAge, prescription, rep, roo
 plannerModules <- function(planner) {
   switch(checkPlanner(planner),
          simple = "AllenLarocque/simpleHarvestPlanning@6fdb49944cdc31a0d50615cfe169f630b519450f",
-         ws3 = c("AllenLarocque/biomass_yieldTablesWS3@9c874a8a8bcad7f6d7a99e162f6218aec1faced5",
+         ws3 = c("AllenLarocque/biomass_yieldTablesWS3@1efe353c1ab374460ba263cde38b296cf989cd7b",
                  "AllenLarocque/biomass_ws3Harvest@b01f64a8b7ba034024fb5c54af1505058afcc29d"))
 }
 
