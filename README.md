@@ -782,6 +782,45 @@ other units' official THLB inside the study area is less than 1 400 ha in total 
   the official THLB downloads of 12 units, 21 min); each ws3 plan takes 10 to 16 minutes here
   against about 80 s on TSA 40.
 
+## Results: both planners at a common harvested area (TSA 40, 2025–2050, seed 1)
+
+Both planners run with `.harvestAreaTarget <- 9847` (ha per year), the mean yearly area of the
+simple planner's Hanzlik run on TSA 40 in 2025–2035 (run B above: 108,315 ha in 11 years,
+recomputed from its applied rows). Everything else is at the defaults, `.endYear <- 2050`, seed 1.
+Measured with `scripts/check-run.R` and `scripts/compare-runs.R` (new: harvested area, removed
+biomass and ws3's planned volume per year, THLB age classes, zone shares, time and memory).
+
+| Measure | simple | ws3 |
+|---|---|---|
+| Harvested area per year, mean (min–max) | 9,842 ha (9,828–9,850) | 9,814 ha (8,988–10,412) |
+| Harvested area, total 2025–2050 | 255,897 ha | 255,155 ha |
+| Removed biomass, total | 42.13 Mt | 45.52 Mt |
+| Removed biomass per harvested ha | 164.6 t | 178.4 t |
+| Planned volume (ws3 plan, first period of each plan) | — | 61.8 M m³ (about 2.4 M m³ a year) |
+| THLB older than 140 years, 2035 / 2050 | 70,336 / 220,183 ha | 17,256 / 98,708 ha |
+| THLB 0–20 years or cut and not restocked, 2035 / 2050 | 141,002 / 201,590 ha | 140,198 / 200,697 ha |
+| Zone-share rows within cap (of 78) | 70 | 62 |
+| Run time / peak memory | 41 min / 22 GB (empty cache) | 19 min / 20 GB |
+
+- Both hold the area. The simple planner is within 20 ha of the target every year. ws3 meets it
+  per 10-year period (98,409 ha planned and cut in 2025–2034, target 98,470 ha), but its spatial
+  allocation front-loads each period: about 10,400 ha in the first year down to about 9,000 ha in
+  the last. Within a year, the cells ws3 cuts can also differ from the planned area, since its
+  allocation rounds each development type and age to whole cells.
+- At the same area, ws3 removes 8 % more biomass, because it picks the stands with the most volume:
+  it cuts the oldest forest first. Its THLB older than 140 years is a quarter of the simple
+  planner's in 2035 and less than half in 2050. Young area (0–20 years, plus cut and not yet
+  restocked) is nearly the same for both, as the area cut is.
+- Zone shares: both breach the caps only in 2036–2043 (ws3 also in 2044). Those are the years when
+  25,000-odd cells that were unstocked in 2025 enter the inventory (see the W3 and B2 results). The
+  simple planner breaches the retention zone (3 % cap; peak 3.65 %). ws3 breaches the retention
+  zone (peak 5.15 %) and the partial-retention zone (10 % cap; peak 10.97 %), because its 2035 plan
+  does not see that ingrowth.
+- THLB age classes use `min(age, yearsSinceDisturbance)`. Cut cells with no cohorts yet are a class
+  of their own.
+
+Seeds 2 and 3 were not run (the machine's memory was taken by other runs).
+
 ## Modules
 
 Modules are git submodules in `modules/`, each pinned to a commit (`useGit = "sub"` in
