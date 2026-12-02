@@ -636,3 +636,50 @@ test_that("reforestation() refuses incomplete runs and missing or wrong yearly f
   expect_identical(unique(rf$zone), "all")
   expect_identical(rf$cumEvents, c(2L, 3L, 4L))
 })
+
+test_that("youngClock(): NA age takes yearsSinceDisturbance; NA ysd takes the age; both NA is NA", {
+  inv <- data.table::data.table(age = c(NA, NA, 30, 6, NA), yearsSinceDisturbance = c(5L, 40L, 5L, NA, NA))
+  expect_equal(youngClock(inv), c(5, 40, 5, 6, NA))
+  expect_equal(youngClock(inv[, list(age)]), c(NA, NA, 30, 6, NA))
+  ## in checkZoneShares(): pixel 5 (no biomass) disturbed 30 years ago is not young; 5 years ago it is
+  dir <- zoneSharesRun()
+  inv <- readRDS(file.path(dir, "standInventory_year2026.rds"))
+  inv[pixelIndex == 5L, age := NA_real_]
+  saveRDS(inv, file.path(dir, "standInventory_year2026.rds"))
+  expect_equal(checkZoneShares(dir)[zoneLayer == "vqoM" & year == 2026L]$youngArea_ha, 4,
+               tolerance = 1e-6)  # 1, 2, 4 and 5 (NA age, no column: young)
+  setYsd(dir, 2026, c(`5` = 30L))
+  expect_equal(checkZoneShares(dir)[zoneLayer == "vqoM" & year == 2026L]$youngArea_ha, 3,
+               tolerance = 1e-6)  # 5 is not young
+  setYsd(dir, 2026, c(`5` = 5L))
+  expect_equal(checkZoneShares(dir)[zoneLayer == "vqoM" & year == 2026L]$youngArea_ha, 4,
+               tolerance = 1e-6)
+})
+
+test_that("reforestation(): a pixel entering and disturbed in the same year is reforested", {
+  dir <- reforestationRun()
+  ## pixel 16 enters in 2027 and is clearcut in 2027: still reforested in 2027 (its first applied
+  ## row is not before its entry); it then counts once, with no new event in 2028
+  data.table::fwrite(data.table::data.table(year = 2027L, pixelIndex = 16L, type = "clearcut"),
+                     file.path(dir, "disturbanceTable", "applied_2027.csv"))
+  rf <- reforestation(dir)
+  expect_identical(rf[zone == "protected"]$newPixels, c(1L, 1L, 0L))
+  expect_identical(rf[zone == "all"]$cumPixels, c(2L, 3L, 3L))
+  expect_identical(rf[zone == "all"]$cumEvents, c(2L, 3L, 4L))
+})
+
+test_that("reforestation() refuses a grid of another geometry and a zone layer named 'all'", {
+  dir <- reforestationRun()
+  ## same number of cells (16) but another extent
+  other <- terra::rast(nrows = 4, ncols = 4, xmin = 0, xmax = 400, ymin = 0, ymax = 400, crs = "EPSG:3005")
+  expect_error(reforestation(dir, grid = other), "is not on the given grid")
+  ## the zones' own grid is accepted
+  same <- terra::rast(file.path(dir, "harvestConstraintZones.tif"))[[1]]
+  expect_identical(reforestation(dir, grid = same), reforestation(dir))
+
+  z <- terra::rast(file.path(dir, "harvestConstraintZones.tif"))
+  names(z)[1] <- "all"
+  terra::writeRaster(z, file.path(dir, "harvestConstraintZones2.tif"))
+  file.rename(file.path(dir, "harvestConstraintZones2.tif"), file.path(dir, "harvestConstraintZones.tif"))
+  expect_error(reforestation(dir), "layer named \"all\"")
+})
