@@ -659,6 +659,63 @@ Reforestation (`reforestation()`), W3, by zone (cumulative to 2044; all of it in
   0.3.0's checks on it did not run. The project now pins `harvestConstraints_BC` at 801e4db, which
   requires 0.3.0; setup now keeps integrationSchemas 0.3.0 (ade0c04) installed, with no reinstall.
 
+## Results: the ws3 planner over three plans at the final pins (TSA 40, 2025–2050, run W4)
+
+Run W3's settings to 2050, so that a third plan (2045) reads an inventory in which regrown cut pixels
+carry `yearsSinceDisturbance`, at the project's current pins (biomass_ws3Harvest b01f64a,
+standInventory_LandR 3de072f, harvestConstraints_BC 801e4db, integrationSchemas 0.3.0 at ade0c04,
+checked after setup); seed 1, natural regeneration:
+`scripts/runMeasured.sh logs/run-2c-W4.log '.planner <- "ws3"; .endYear <- 2050; outputRoot <- "outputs/check-2c-ws3-2050"; source("global.R"); source("scripts/saveRunObjects.R")'`,
+then `Rscript --no-init-file scripts/check-2c.R outputs check-2c-ws3-2050 none check-2c-ws3-2044-ysd`
+(log: `logs/check-2c-W4.log`).
+
+| | W4 (ws3, 2025–2050) |
+|---|---|
+| integrationSchemas in the run | 0.3.0 (ade0c04) |
+| Planned rows 2025–2044 against W3 (integrationSchemas 0.2.0) | identical, every year (20 of 20 files, compared with `cmp`; `samePlannedRows()` says FALSE because the runs cover different years) |
+| Harvested area; removed biomass | 405 139 ha; 69.51 Mt |
+| Harvested area per year, 2045–2050 | 12 388–12 872 ha |
+| Planned = applied cells; largest `relDiff` | yes; 0 |
+| ws3 plan events 2025 / 2035 / 2045 | 90 s / 71 s / 72 s; each solved |
+| Wall time, peak memory | 7.2 min, 10.7 GB |
+| Inventory rows with `yearsSinceDisturbance`: 2045 plan; 2050 | 33 968 of 665 638; 56 262 of 686 558 |
+| Reforestation, cumulative (pixels, true ha) | 34 639 pixels, 209 258 ha (25 572 in 2036, 9 067 in 2046) |
+
+The young clock in the 2045 plan's inventory (`youngClockAtPlans.csv`; the 2025 and 2035 plans had no
+row with a value):
+
+| Share rule | cap | inventory rows in the zone | with `yearsSinceDisturbance` | young by min(age, ysd) | of them young by that clock only (not by age) |
+|---|---|---|---|---|---|
+| visualQuality_R | 3% below 19 | 1 390 | 33 | 11 | 11 |
+| visualQuality_PR | 10% below 19 | 10 756 | 480 | 367 | 367 |
+| visualQuality_M | 20% below 20 | 21 606 | 1 630 | 1 418 | 1 418 |
+
+Zone shares (`checkZoneShares()`), with the young clock min(age, ysd) and by age only:
+
+| Zone | rows `ok`, min(age, ysd) | rows `ok`, age only | not `ok` (both) | young share 2045 / 2050, min(age, ysd) | age only |
+|---|---|---|---|---|---|
+| visualQuality_R | 18 of 26 | 18 of 26 | 2036–2043 | 1.65% / 2.07% | 0.86% / 1.93% |
+| visualQuality_PR | 21 of 26 | 21 of 26 | 2037, 2039, 2041–2043 | 7.17% / 7.39% | 3.89% / 5.76% |
+| visualQuality_M | 26 of 26 | 26 of 26 | | 9.74% / 8.62% | 3.38% / 5.89% |
+
+None of the rows over its cap is within one cell. On the pixels the 2045 plan could see
+(`zoneSharesPlanPopulation.csv`), every zone is `ok` in every year 2045–2050 (largest shares 1.79%,
+7.21% and 11.35%).
+
+- The third plan is the first in which the planner's young clock acts: 1 796 inventory rows in the
+  share zones count young only by their time since the cut, and the planner splits their stands by
+  the young-clock offset. That plan solves, and every zone holds its cap in every year after it
+  (2045–2050), by min(age, ysd), which the check now uses. By age only the young shares would be
+  about half as large (visualQuality_M 3.38% instead of 9.74% in 2045).
+- This run has no age-only planner to compare with, so it shows that the plan holds the caps with the
+  young clock, not how much the clock changed the plan.
+- The caps are broken only in 2036–2043, by the 2036 ingrowth after the 2035 plan (as in runs W2
+  and W3); 2025–2044 is the same simulation as W3. TSA 40's `belowAge` values (19, 19, 20) are not
+  all multiples of the 10-year period: this is the production case for the planner's rounding of the
+  young clock to whole periods, which counts a pixel young up to one period longer, never shorter.
+- Reforestation has a second step in 2046 (LandR's regeneration every 10 years): 9 067 more pixels.
+  It does not push a zone over its cap here.
+
 ## Modules
 
 Modules are git submodules in `modules/`, each pinned to a commit (`useGit = "sub"` in
