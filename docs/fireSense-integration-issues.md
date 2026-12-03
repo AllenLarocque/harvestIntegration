@@ -124,3 +124,20 @@ stated otherwise:
 - **Upstream.** fireSense_dataPrepFit could check that the fit's species cover the species layers
   (and say which differ) before replacing `sim$sppEquiv`, or Biomass_speciesData could take the
   hybrid merge as a parameter so that both sides use one setting.
+
+## 7. A package installed during setup is not the one the run uses
+
+- **Symptom.** After harvestIntegration#21 pinned another reproducible, the first fireSense run
+  printed `Package 'reproducible' version 3.2.1.9090 cannot be unloaded: ... namespace
+  'reproducible' is imported by 'PSPclean', 'SpaDES.tools', 'LandR', ... so cannot be unloaded` and
+  `Please restart R; reproducible was already loaded and AllenLarocque/reproducible@1aa5b6f... was
+  installed`, then carried on: the NBAC download in that run used the old reproducible and was cut
+  off as in entry 1.
+- **Cause.** `SpaDES.project::setupProject()` loads reproducible (through its own dependencies)
+  before it installs the project's packages; Require installs the pinned version but cannot
+  replace the loaded namespace, and the run does not stop.
+- **What we did.** Stopped the run and started a fresh R session, which loads the installed
+  version (`docs/fire.md`, "NBAC download").
+- **Upstream.** setupProject could stop (or restart the session) when a package it had to
+  update is already loaded, instead of continuing with the old version.
+
