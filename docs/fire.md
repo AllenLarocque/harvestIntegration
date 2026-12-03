@@ -56,7 +56,7 @@ for a fire run.
 
 ## Configuration: scfm vs fireSense
 
-| | scfm (`.fire = "scfm"`, runs) | fireSense (not yet an option, see below) |
+| | scfm (`.fire = "scfm"`, runs) | fireSense (`.fire = "fireSense"`, configured; blocked, see below) |
 |---|---|---|
 | Fire modules | `scfmDataPrep`, `scfmIgnition`, `scfmEscape`, `scfmSpread` (AllenLarocque/scfm at 9213cb4, submodule `modules/scfm`), with scfmutils (AllenLarocque, 3521c8e) | `fireSense_ELFs`, the fit modules with `doFit = FALSE` (`fireSense_dataPrepFit`, `fireSense_ignitionFit`, `fireSense_spreadFit`: they read the ledger), `fireSense_dataPrepPredict`, `fireSense_ignitionPredict`, `fireSense_spreadPredict`, `fireSense_burn`; climate (`canClimateData`, `climateYear`) |
 | Producer (`fireProducer()`) | `scfmSpread` | `fireSense_burn` |
@@ -118,42 +118,58 @@ then record what was left). Keep this in mind when comparing the two models.
 | | Fire regime definitions: escape is > 1 cell in scfm, ≥ 50 ha in fireSense; causes N/L vs natural+unknown |
 | | The lever for "more fire": scfm `fireMultiplier` at calibration; fireSense climate scenario |
 
-## fireSense: status and remaining blockers (2026-12-02)
+## fireSense (`.fire = "fireSense"`): configuration and status (2026-12-02)
 
-What was checked, read-only:
+`.fire = "fireSense"` is configured but has not yet run a simulated year here (see "Blocker" below).
 
-| Item | Result |
+### How it is configured (R/fire.R)
+
+| Item | Setting |
 |---|---|
-| Fit ledgers (spread, ignition, ELF cache folders on Google Drive) | Public: they list and download with `googledrive::drive_deauth()` (googledrive's public API key). No sign-in or token is needed |
-| fireSense zones (ELFs) over TSA 11 | 14.2, 14.3 and 14.4 (the ledger polygons overlap: about 12 %, 61 % and 64 % of the unit), plus 13.2.2 on 0.3 % |
-| Newest fits for those zones | spread: written 2026-11-23, in every ledger file of 2026-11-30/12-01; ignition: written 2026-12-01 (the `natAgeIgn`/`natAgeISF` ledgers). The `natNowIgn_20261201` ignition ledger has no zone-14 rows |
-| Climate | ClimateNA tile 16 covers TSA 11; its CanESM5 SSP2-4.5 yearly 2020s archive downloads with `reproducible::preProcess()` (reproducible 3.2.1.9090), no sign-in |
+| Fire modules | `fireSense_ELFs` 58fdbdd, `fireSense_dataPrepFit` 4fb3a3e, `fireSense_ignitionFit` 2788c4b, `fireSense_spreadFit` c8a33c0, `fireSense_dataPrepPredict` 3e4812a, `fireSense_ignitionPredict` dbc29a6, `fireSense_spreadPredict` d4bc669, `fireSense_burn` b26bbc7; `canClimateData` 2030c52, `climateYear` c34260b (`modsForFireSense`). Full SHAs in `R/fire.R` |
+| Fits | Predict only: the three fit modules have `doFit = FALSE` and read the newest rows of the fit ledgers (`spreadFitFilename = ignitionFitFilename = "latest"`); the predict modules take the fitted models from them |
+| Packages | fireSenseUtils 023801d (0.2.3.9201); LandR `modsForFireSense` ff8b146 (1.2.0.9068) |
+| Vegetation (fireSense only) | `Biomass_borealDataPrep` 6cec66d and `Biomass_core` 558c5eb, the heads of their `modsForFireSense` branches on 2026-12-02. The fireSense team's runs name these branches without pinning them, so these are the commits they use as of today. The other `.fire` settings keep the project's pins (b8e4540, ea4d586); the submodule gitlinks stay at those, and a fireSense run checks out the `modsForFireSense` commits in the working tree |
+| Package library | fireSense runs must use their own library: `R_USER_DATA_DIR=<folder> Rscript global.R`, else `global.R` stops (`checkFireLibrary()`). They install other versions (LandR from `modsForFireSense`), and the shared library must not change, or the other settings would no longer reproduce |
+| Google Drive | The ledgers are public: `fireSetup()` calls `googledrive::drive_deauth()`. No sign-in, no token |
+| Study area | `studyArea_fireSense` = the management unit, unbuffered: fireSense's modules work over `studyArea`, which must cover it. Fires spreading in from outside the unit are not simulated |
+| LandR assertions | Off for fireSense runs, as in the fireSense team's runs (see "Pin choices" below) |
+| Framework | As for scfm: `fireApplyPriority` 5.18, `postFireRegenPriority` 5.23 (fireSense burns at 5.13, before growth) |
 
-A short run was then tried, on a branch only (`feature/fire-sense`: `.fire = "fireSense"`, predict only):
-- **Modules.** `fireSense_ELFs`, `fireSense_dataPrepFit`, `fireSense_ignitionFit`, `fireSense_spreadFit` (all three with `doFit = FALSE`, reading the newest ledger fits), `fireSense_dataPrepPredict`, `fireSense_ignitionPredict`, `fireSense_spreadPredict`, `fireSense_burn`, and `canClimateData`/`climateYear` (`modsForFireSense`). All are pinned at their heads of 2026-12-02, with fireSenseUtils at 023801d.
-- **Why the fit modules are there.** The predict modules take the fitted models from them (`fireSense_IgnitionFitted`, `fireSense_EscapeFitted`, ...). With `doFit = FALSE` they only read the ledger.
-- **Study area.** `studyArea_fireSense` is the management unit itself, because fireSense's modules need `studyArea` to cover it. So fires spreading in from outside the unit are not simulated.
+### Pin choices and why
 
-The run stops before the first year, in `fireSense_dataPrepFit`'s `.inputObjects`:
+- **`fireSense_dataPrepFit` at 4fb3a3e** (2026-12-01), not its head. Later commits need LandR `development` >= 1.2.0.9069 (`prepInputsDisturbanceYear(sources)`). The `modsForFireSense` `Biomass_borealDataPrep` needs LandR `modsForFireSense` (`makeAndCleanInitialCohortData(rasterToMatch)`), which is 1.2.0.9068. The two LandR branches have diverged (53 and 6 commits), and neither has both functions.
+- **LandR assertions off.** With them on, `fireSense_dataPrepFit`'s nested vegetation build stops in `LandR::assert2` (code 235). The cause: fireSense's land-cover map has codes outside `Biomass_borealDataPrep`'s list of land-cover codes, so the module skips its class-240 replacement, and ecoregion groups such as `3_240` remain. This happens with the `development` and the `modsForFireSense` branches alike. The fireSense team's launchers all set `LandR.assertions = FALSE`, so their runs carry the same groups. Worth raising with them.
 
-```
-Error in assert2(cohortDataOnlyForestLCC, classesToReplace = classesToReplace) :
-  lcc classes were mismanaged and some classes were not replaced correctly;
-           contact developers: code 235
-Calls: source ... eval -> modCall -> createBiomass_coreInputs -> assert2
-```
+### Fits (checked with fireSenseUtils 023801d's readers)
 
-`fireSense_dataPrepFit` builds the vegetation of past years in nested simulations, even with `doFit = FALSE`. Those simulations use this project's `Biomass_borealDataPrep` (b8e4540, PredictiveEcology `development`). The fireSense team runs fireSense with the `modsForFireSense` branches of `Biomass_borealDataPrep` and `Biomass_core`, which differ from `development` by tens of commits each.
+`latestSpreadFits()` and `latestIgnitionFits()` read every zone, with no row rejected as unusable by this code:
 
-So the remaining blockers are:
+| Zone over TSA 11 | Share of TSA 11 | Spread fit (file, written) | Ignition and escape fit (file, written) |
+|---|---|---|---|
+| 14.2 | ~12 % | `fireSenseParams_1986-2024_linearFuel_esc50_20260925_natNowIgn_20261201.rds`, 2026-11-23 18:33 | `fireSenseIgnitionParams_1986-2024_xgboostPoisson_20261013_natNowIgn_20261201.rds`, 2026-12-02 11:30 |
+| 14.3 | ~61 % | same file, 2026-11-23 17:48 | same file, 2026-12-02 10:04 |
+| 14.4 | ~64 % | same file, 2026-11-23 19:19 | same file, 2026-12-02 13:32 |
 
-1. **Vegetation module branches.** Either this project moves `Biomass_borealDataPrep` (and probably `Biomass_core`) to `modsForFireSense` for fireSense runs, or `fireSense_dataPrepFit` must work with the `development` branches. Moving changes the vegetation, so the harvest results and the `"none"` reproduction change, at least for fireSense runs.
-2. **Code–ledger pairing.** Ledger rows carry a model tag and readers drop rows the code can't use, so the modules and fireSenseUtils must be pinned at the commits that wrote the ledger read. Not yet tested: the run stopped before the ledgers were read.
-3. **Buffer.** A buffered study area for fireSense, so fires can spread in, needs `studyArea` itself to be buffered (fireSense's modules work over `studyArea`). That changes the harvest study area, unless the two areas are separated.
-4. **Separate library.** fireSense's packages update LandR (1.2.0.9066 to 9069). The branch was run with its own package library (`R_USER_DATA_DIR`), so the project library, and with it the `"none"` reproduction, stays unchanged.
+(13.2.2 touches 0.3 % of the unit. The zone polygons overlap, so the shares add to more than 100 %.)
 
-Once these are settled, `.fire = "fireSense"` needs:
-- `fireSense` added to `fireOptions`;
-- its modules added to `fireModules()`;
-- its parameters (`dataYear` must agree across the LandR and fireSense modules);
-- `fireSetup()` (`drive_deauth()`, `studyArea_fireSense`), as on the branch.
+The ignition ledger is being written as these runs go on: it had no zone-14 rows in the morning of 2026-12-02. The fit modules' own row checks run only in a simulation, so they are not yet confirmed.
+
+### Climate
+
+ClimateNA tile 16 covers TSA 11. Its CanESM5 SSP2-4.5 yearly archive for the 2020s downloads with `reproducible::preProcess()`, with no sign-in.
+
+### Blocker: the NBAC download
+
+`fireSense_dataPrepFit`'s `.inputObjects` needs the national NBAC fire polygons (`https://cwfis.cfs.nrcan.gc.ca/downloads/nbac/NBAC_1972to2025_20260513_shp.zip`, 1.26 GB), even with `doFit = FALSE`. From this container, every attempt is cut off after several minutes:
+- three runs failed at 70–86 % with `Stream error in the HTTP/2 framing layer [cwfis.cfs.nrcan.gc.ca]: HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)`;
+- a plain `curl --http1.1` was also cut off at 1.08 GB (partial transfer).
+
+The server accepts range requests, but reproducible downloads a single stream. It uses ranged parts only for URLs remapped to a mirror (`reproducible.urlRemap`), and NBAC is not in the fireSense team's mirror manifest.
+
+Ways forward:
+- a mirror of the file listed in a `reproducible.urlRemap` manifest (reproducible then downloads it in ranged parts);
+- a resumable download path in reproducible;
+- a network without the cut-off.
+
+Placing the file by hand in the shared input folder is not allowed here.
