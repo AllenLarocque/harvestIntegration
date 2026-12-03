@@ -56,7 +56,7 @@ for a fire run.
 
 ## Configuration: scfm vs fireSense
 
-| | scfm (`.fire = "scfm"`, runs) | fireSense (`.fire = "fireSense"`, configured; blocked, see below) |
+| | scfm (`.fire = "scfm"`, runs) | fireSense (`.fire = "fireSense"`, configured; see below) |
 |---|---|---|
 | Fire modules | `scfmDataPrep`, `scfmIgnition`, `scfmEscape`, `scfmSpread` (AllenLarocque/scfm at 9213cb4, submodule `modules/scfm`), with scfmutils (AllenLarocque, 3521c8e) | `fireSense_ELFs`, the fit modules with `doFit = FALSE` (`fireSense_dataPrepFit`, `fireSense_ignitionFit`, `fireSense_spreadFit`: they read the ledger), `fireSense_dataPrepPredict`, `fireSense_ignitionPredict`, `fireSense_spreadPredict`, `fireSense_burn`; climate (`canClimateData`, `climateYear`) |
 | Producer (`fireProducer()`) | `scfmSpread` | `fireSense_burn` |
@@ -120,7 +120,7 @@ then record what was left). Keep this in mind when comparing the two models.
 
 ## fireSense (`.fire = "fireSense"`): configuration and status (2026-12-02)
 
-`.fire = "fireSense"` is configured but has not yet run a simulated year here (see "Blocker" below).
+`.fire = "fireSense"` is configured. The NBAC download and the module order, which stopped the first runs, are fixed (see "NBAC download" and "Module order" below).
 
 ### How it is configured (R/fire.R)
 
@@ -128,7 +128,8 @@ then record what was left). Keep this in mind when comparing the two models.
 |---|---|
 | Fire modules | `fireSense_ELFs` 58fdbdd, `fireSense_dataPrepFit` 4fb3a3e, `fireSense_ignitionFit` 2788c4b, `fireSense_spreadFit` c8a33c0, `fireSense_dataPrepPredict` 3e4812a, `fireSense_ignitionPredict` dbc29a6, `fireSense_spreadPredict` d4bc669, `fireSense_burn` b26bbc7; `canClimateData` 2030c52, `climateYear` c34260b (`modsForFireSense`). Full SHAs in `R/fire.R` |
 | Fits | Predict only: the three fit modules have `doFit = FALSE` and read the newest rows of the fit ledgers (`spreadFitFilename = ignitionFitFilename = "latest"`); the predict modules take the fitted models from them |
-| Packages | fireSenseUtils 023801d (0.2.3.9201); LandR `modsForFireSense` ff8b146 (1.2.0.9068) |
+| Packages | fireSenseUtils 023801d (0.2.3.9201); LandR `modsForFireSense` ff8b146 (1.2.0.9068); reproducible from AllenLarocque/reproducible 1aa5b6f (3.2.1.9091; resumes a download cut short, see "NBAC download") |
+| Module order | fireSense's data preparation (`canClimateData`, `climateYear`, `fireSense_ELFs`, `fireSense_dataPrepFit`) comes after `Biomass_speciesData` and `localEcozones` and before `Biomass_borealDataPrep` (`fireDataPrepModules()`); the other fireSense modules come last (`fireModules()`). See "Module order" below. The other `.fire` settings' module lists are unchanged |
 | Vegetation (fireSense only) | `Biomass_borealDataPrep` 6cec66d and `Biomass_core` 558c5eb, the heads of their `modsForFireSense` branches on 2026-12-02. The fireSense team's runs name these branches without pinning them, so these are the commits they use as of today. The other `.fire` settings keep the project's pins (b8e4540, ea4d586); the submodule gitlinks stay at those, and a fireSense run checks out the `modsForFireSense` commits in the working tree |
 | Package library | fireSense runs must use their own library: `R_USER_DATA_DIR=<folder> Rscript global.R`, else `global.R` stops (`checkFireLibrary()`). They install other versions (LandR from `modsForFireSense`), and the shared library must not change, or the other settings would no longer reproduce |
 | Google Drive | The ledgers are public: `fireSetup()` calls `googledrive::drive_deauth()`. No sign-in, no token |
@@ -159,17 +160,12 @@ The ignition ledger is being written as these runs go on: it had no zone-14 rows
 
 ClimateNA tile 16 covers TSA 11. Its CanESM5 SSP2-4.5 yearly archive for the 2020s downloads with `reproducible::preProcess()`, with no sign-in.
 
-### Blocker: the NBAC download
+### NBAC download
 
-`fireSense_dataPrepFit`'s `.inputObjects` needs the national NBAC fire polygons (`https://cwfis.cfs.nrcan.gc.ca/downloads/nbac/NBAC_1972to2025_20260513_shp.zip`, 1.26 GB), even with `doFit = FALSE`. From this container, every attempt is cut off after several minutes:
-- three runs failed at 70–86 % with `Stream error in the HTTP/2 framing layer [cwfis.cfs.nrcan.gc.ca]: HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)`;
-- a plain `curl --http1.1` was also cut off at 1.08 GB (partial transfer).
+`fireSense_dataPrepFit`'s `.inputObjects` needs the national NBAC fire polygons (`https://cwfis.cfs.nrcan.gc.ca/downloads/nbac/NBAC_1972to2025_20260513_shp.zip`, 1,257,052,370 bytes), even with `doFit = FALSE`. NRCan's server ends every single-connection download of it at about 1,078.6 MB (curl error 18 over HTTP/1.1, 92 over HTTP/2), from any network; it accepts range requests. reproducible's single-stream download then failed on every attempt. AllenLarocque/reproducible 1aa5b6f (`dlGeneric()`) asks for the rest with a Range request and appends it, one connection at a time (option `reproducible.download.resumeTries`, default 5). fireSense runs install that commit (`fireSenseReproduciblePackage`, R/fire.R); the other settings keep reproducible as before. In a fireSense run the file now downloads, is resumed once, and extracts. The change is proposed to PredictiveEcology/reproducible.
 
-The server accepts range requests, but reproducible downloads a single stream. It uses ranged parts only for URLs remapped to a mirror (`reproducible.urlRemap`), and NBAC is not in the fireSense team's mirror manifest.
+The first fireSense run in a library that already has another reproducible installs it, then carries on with the version already loaded: stop that run and start a fresh R session.
 
-Ways forward:
-- a mirror of the file listed in a `reproducible.urlRemap` manifest (reproducible then downloads it in ranged parts);
-- a resumable download path in reproducible;
-- a network without the cut-off.
+### Module order
 
-Placing the file by hand in the shared input folder is not allowed here.
+`fireSense_dataPrepFit` expects its init (and its `dataPrepBuild` event, at priority 0) to run before the other modules' inits. It declares `standAgeMap` as an output, so `Biomass_borealDataPrep` does not build one, and sets it only in that init. With the fire modules listed last, `Biomass_borealDataPrep`'s init ran first, found no `standAgeMap` and stopped (`.compareCRS fail: sim$rasterToMatch_biomassParam is not same as sim$standAgeMap`). For fireSense runs, `global.R` therefore lists fireSense's data preparation (with the climate modules and `fireSense_ELFs`, its inputs) ahead of `Biomass_borealDataPrep`, and after `Biomass_speciesData`, whose `rasterToMatch_biomassParam` it uses. No module code changes. `tests/testthat/test-fireSwap.R` checks this order, and that the `none` and `scfm` module lists are as before (`fixtures/moduleLists-none-scfm.txt`).
