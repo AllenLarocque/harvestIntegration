@@ -43,3 +43,33 @@
 [submodule "modules/scfm"]
 	path = modules/scfm
 	url = https://github.com/AllenLarocque/scfm
+[submodule "modules/canClimateData"]
+	path = modules/canClimateData
+	url = https://github.com/PredictiveEcology/canClimateData
+[submodule "modules/climateYear"]
+	path = modules/climateYear
+	url = https://github.com/PredictiveEcology/climateYear
+[submodule "modules/fireSense_ELFs"]
+	path = modules/fireSense_ELFs
+	url = https://github.com/PredictiveEcology/fireSense_ELFs
+[submodule "modules/fireSense_dataPrepFit"]
+	path = modules/fireSense_dataPrepFit
+	url = https://github.com/PredictiveEcology/fireSense_dataPrepFit
+[submodule "modules/fireSense_ignitionFit"]
+	path = modules/fireSense_ignitionFit
+	url = https://github.com/PredictiveEcology/fireSense_ignitionFit
+[submodule "modules/fireSense_spreadFit"]
+	path = modules/fireSense_spreadFit
+	url = https://github.com/PredictiveEcology/fireSense_spreadFit
+[submodule "modules/fireSense_dataPrepPredict"]
+	path = modules/fireSense_dataPrepPredict
+	url = https://github.com/PredictiveEcology/fireSense_dataPrepPredict
+[submodule "modules/fireSense_ignitionPredict"]
+	path = modules/fireSense_ignitionPredict
+	url = https://github.com/PredictiveEcology/fireSense_ignitionPredict
+[submodule "modules/fireSense_spreadPredict"]
+	path = modules/fireSense_spreadPredict
+	url = https://github.com/PredictiveEcology/fireSense_spreadPredict
+[submodule "modules/fireSense_burn"]
+	path = modules/fireSense_burn
+	url = https://github.com/PredictiveEcology/fireSense_burn
