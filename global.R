@@ -227,8 +227,11 @@ if (out$.planner == "ws3") {
 ## Biomass_borealDataPrep and Biomass_core but cannot order the other modules, so this stays. Modules
 ## not listed here (if any are added) init after these. standInventory_LandR inits before the planner
 ## (its yearly build, priority 2, runs before the planning, 2.25 for ws3, and the harvest, 2.5, either
-## way). Only the modules of the run are kept, so one order serves both planners.
-initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData", "Biomass_borealDataPrep",
+## way). Only the modules of the run are kept, so one order serves both planners. fireSense's data
+## preparation inits before Biomass_borealDataPrep (fireSenseDataPrepModules, R/fire.R); in the other
+## settings these modules are absent, so their order is as before.
+initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData", fireSenseDataPrepModules,
+               "Biomass_borealDataPrep",
                "Biomass_speciesParameters", "Biomass_core", "Biomass_yieldTables", "harvestConstraints_BC",
                "standInventory_LandR", "simpleHarvestPlanning", "biomass_yieldTablesWS3", "biomass_ws3Harvest",
                "disturbanceApply_LandR", "regenerate_LandR", fireInitOrder)
