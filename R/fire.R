@@ -34,6 +34,11 @@ climateModuleCommits <- c(
   canClimateData = "2030c5261b962175b74660ecd690a6a96d69b7dc",
   climateYear    = "c34260b9eeb87542d0dc8811def8253f102cbfc8")
 fireSenseUtilsPackage <- "PredictiveEcology/fireSenseUtils@023801d60ffb4bd9135810a5a9ee2bb2e5b93988 (>= 0.2.3.9182)"
+## reproducible for fireSense runs: AllenLarocque/reproducible's allen-dev with the resume of a download
+## cut short (Range requests). fireSense_dataPrepFit downloads the national NBAC polygons (1.26 GB) from
+## a server that ends every connection at about 1.08 GB, which the released single-stream download
+## cannot get past. Only for .fire = "fireSense" (its own library): the other settings are unchanged.
+fireSenseReproduciblePackage <- "AllenLarocque/reproducible@1aa5b6f3eea7297fc89e0bfef3ef3d4be2601db9 (>= 3.2.1.9091)"
 
 ## fireSense runs on the modsForFireSense branches of Biomass_borealDataPrep and Biomass_core (as the
 ## fireSense team runs it; fireSense_dataPrepFit's nested vegetation builds fail with the development
@@ -121,7 +126,7 @@ fireModules <- function(fire) {
 ## The packages the fire slot adds to the project library
 firePackages <- function(fire) {
   switch(checkFire(fire), none = character(), scfm = scfmutilsPackage,
-         fireSense = c(fireSenseUtilsPackage, "googledrive"))
+         fireSense = c(fireSenseReproduciblePackage, fireSenseUtilsPackage, "googledrive"))
 }
 
 ## The module parameters of the fire slot, to merge into global.R's (utils::modifyList()): the
