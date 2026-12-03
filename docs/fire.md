@@ -56,7 +56,7 @@ for a fire run.
 
 ## Configuration: scfm vs fireSense
 
-| | scfm (`.fire = "scfm"`, runs) | fireSense (`.fire = "fireSense"`, configured; see below) |
+| | scfm (`.fire = "scfm"`, runs) | fireSense (`.fire = "fireSense"`, runs; see below) |
 |---|---|---|
 | Fire modules | `scfmDataPrep`, `scfmIgnition`, `scfmEscape`, `scfmSpread` (AllenLarocque/scfm at 9213cb4, submodule `modules/scfm`), with scfmutils (AllenLarocque, 3521c8e) | `fireSense_ELFs`, the fit modules with `doFit = FALSE` (`fireSense_dataPrepFit`, `fireSense_ignitionFit`, `fireSense_spreadFit`: they read the ledger), `fireSense_dataPrepPredict`, `fireSense_ignitionPredict`, `fireSense_spreadPredict`, `fireSense_burn`; climate (`canClimateData`, `climateYear`) |
 | Producer (`fireProducer()`) | `scfmSpread` | `fireSense_burn` |
@@ -118,9 +118,9 @@ then record what was left). Keep this in mind when comparing the two models.
 | | Fire regime definitions: escape is > 1 cell in scfm, ≥ 50 ha in fireSense; causes N/L vs natural+unknown |
 | | The lever for "more fire": scfm `fireMultiplier` at calibration; fireSense climate scenario |
 
-## fireSense (`.fire = "fireSense"`): configuration and status (2026-12-02)
+## fireSense (`.fire = "fireSense"`): configuration and status (2026-12-03)
 
-`.fire = "fireSense"` is configured. The NBAC download and the module order, which stopped the first runs, are fixed (see "NBAC download" and "Module order" below). Every problem met so far, with its cause, our fix and a possible upstream fix, is in `docs/fireSense-integration-issues.md`.
+`.fire = "fireSense"` runs with both planners on TSA 11 (first runs, 2026-12-03; see "First runs" below). Every problem met on the way (the NBAC download, the LandR branches, assertion code 235, fit inputs built for a predict-only run, the init order, the species table), with its cause, our fix and a possible upstream fix, is in `docs/fireSense-integration-issues.md`.
 
 ### How it is configured (R/fire.R)
 
@@ -170,3 +170,26 @@ The first fireSense run in a library that already has another reproducible insta
 ### Module order
 
 `fireSense_dataPrepFit` expects its init (and its `dataPrepBuild` event, at priority 0) to run before the other modules' inits. It declares `standAgeMap` as an output, so `Biomass_borealDataPrep` does not build one, and sets it only in that init. With the fire modules listed last, `Biomass_borealDataPrep`'s init ran first, found no `standAgeMap` and stopped (`.compareCRS fail: sim$rasterToMatch_biomassParam is not same as sim$standAgeMap`). For fireSense runs, `global.R` therefore puts fireSense's data preparation (with the climate modules and `fireSense_ELFs`, its inputs) ahead of `Biomass_borealDataPrep`, and after `Biomass_speciesData`, whose `rasterToMatch_biomassParam` it uses, in its `initOrder`, which it gives `simInit()` as `loadOrder` (the module list alone does not set the order: SpaDES sorts modules by their inputs and outputs unless `loadOrder` is given). The module list follows the same order. No module code changes. `tests/testthat/test-fireSwap.R` checks both orders, and that the `none` and `scfm` module lists and init orders are as before (`fixtures/moduleLists-none-scfm.txt`, `fixtures/loadOrders-none-scfm.txt`).
+
+### First runs (TSA 11, 2026-12-03)
+
+Both completed (exit 0) with harvestIntegration at #24. `scripts/check-run.R`: harvest planned = applied cells every year, harvest and fire mass balance 0 every year, no harvest in no-harvest zones, applied fire cells = burned cells every year.
+
+| Run | Years | Wall time | Peak memory | Harvested (ha) | Burned (ha) | Output folder |
+|---|---|---|---|---|---|---|
+| simple | 2025–2030 | 52 min | 37.4 GB | 50,913 | 27,024 | `outputs/tsa11-fireSense-simple-2030/TSA11/clearcut_R100/natural/rep1` |
+| ws3 | 2025–2035 | 72 min | 35.1 GB | 132,720 (2025–2034) | 39,519 (2025–2034) | `outputs/tsa11-fireSense-ws3-2035/TSA11/clearcut_R100/natural/rep1` |
+
+Burned area per year (true ha):
+
+| Year | 2025 | 2026 | 2027 | 2028 | 2029 | 2030 | 2031 | 2032 | 2033 | 2034 | 2035 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| simple | 11,012 | 2,151 | 2,870 | 240 | 10,570 | 181 | | | | | |
+| ws3 | 252 | 2,558 | 1,509 | 3,299 | 370 | 76 | 666 | 15,435 | 117 | 15,236 | (≈11,300) |
+
+The ws3 run's year-2035 files (fire table, inventory, pixel-group map and the other end-of-run files) were lost to a disk failure on the machine right after the run: the checks cover 2025–2034, with the simple run's pixel-group map as the landscape mask (same unit and grid), and the 2035 burned area is from 1,932 burned cells read before the failure. The first run after a change of `sppEquiv` rebuilds fireSense_dataPrepFit's nested per-year vegetation (about 12 minutes).
+
+Notes:
+- **simple, 2030: `visualQuality_R` young-forest share 3.28 % (cap 3 %, 212 ha over).** Not caused by fire: 405 of the 422 young cells in the zone that year were clearcut in 2025–2030 and not burned, 2 were burned and cut, and 15 were young from before; fire touched 17 cells of the zone over the run. The simple planner overshoots this zone in 2030 without fire too (`tsa11-simple-2035`: 3.40 %; scfm: 3.46 %). The ws3 run keeps all zone shares within their caps to 2034.
+- **The zone check (`checkZoneShares()`, `R/checks.R`) leaves out burned cells that do not regenerate.** Such a cell has no cohorts, so it is not in the stand inventory, and the check counts it neither in the zone's area nor in its young area (13 such cells in `visualQuality_R` in 2030 in the simple run, about 76 ha). Cleared cells are handled this way for clearcuts but not for fire. A cell burned in year y counts from year y + 1 (the inventory is built before the fire, at priority 2 against 5.13). Not changed yet.
+
