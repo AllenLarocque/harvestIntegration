@@ -93,7 +93,7 @@ test_that(".fire = 'none' adds no module, package or parameter", {
   expect_identical(fireModules("none"), character())
   expect_identical(firePackages("none"), character())
   expect_identical(fireParams("none"), list())
-  expect_error(checkFire("fireSense"), ".fire must be one of")
+  expect_error(checkFire("fire"), ".fire must be one of")
 })
 
 test_that("the configurations differ only in the producer and the priorities after its burn", {
@@ -175,4 +175,25 @@ test_that("the scfm pin matches the modules/scfm gitlink", {
   gitlink <- system2("git", c("-C", shQuote(root), "ls-files", "-s", "modules/scfm"), stdout = TRUE)
   expect_match(paste(gitlink, collapse = ""), scfmCommit, fixed = TRUE)
   expect_true(all(grepl(paste0("@", scfmCommit, "/modules/"), fireModules("scfm"))))
+})
+
+test_that("only fireSense changes the vegetation and LandR pins, and it needs its own library", {
+  for (fire in c("none", "scfm")) {
+    expect_identical(vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", fire),
+                     "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26")
+    expect_identical(vegetationModule("Biomass_borealDataPrep", "b8e4540016f81d05c9d3abfefedeeb988d257de6", fire),
+                     "PredictiveEcology/Biomass_borealDataPrep@b8e4540016f81d05c9d3abfefedeeb988d257de6")
+    expect_identical(landrPackage(fire), "PredictiveEcology/LandR@development (>= 1.2.0.9064)")
+    expect_silent(checkFireLibrary(fire, userDataDir = ""))
+  }
+  expect_identical(vegetationModule("Biomass_core", "ea4d586", "fireSense"),
+                   paste0("PredictiveEcology/Biomass_core@", fireSenseVegetationCommits[["Biomass_core"]]))
+  expect_match(landrPackage("fireSense"), fireSenseLandRCommit, fixed = TRUE)
+  expect_error(checkFireLibrary("fireSense", userDataDir = ""), "its own package library")
+  expect_silent(checkFireLibrary("fireSense", userDataDir = "/tmp/x"))
+  ## fireSense's modules are pinned by commit
+  expect_true(all(grepl("@[0-9a-f]{40}$", fireModules("fireSense"))))
+  p <- fireParams("fireSense")
+  expect_identical(p$fireSense_spreadFit$doFit, FALSE)
+  expect_identical(p$fireSense_ignitionFit$doFit, FALSE)
 })

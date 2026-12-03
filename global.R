@@ -34,11 +34,12 @@ source("R/fire.R")
 if (!exists(".planner")) .planner <- "simple"
 checkPlanner(.planner)
 ## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the newest
-## fits in the fireSense ledgers). Burned cells become applied wildfire rows
+## fits in the fireSense ledgers; needs its own package library and other vegetation pins, docs/fire.md). Burned cells become applied wildfire rows
 ## and lose their cohorts (disturbanceApply_LandR), then regenerate by LandR's serotiny and
 ## resprouting (regenerate_LandR), in the fire year. Set here, as .planner is.
 if (!exists(".fire")) .fire <- "none"
 checkFire(.fire)
+checkFireLibrary(.fire)  # fireSense: its own package library (R/fire.R)
 startYear <- 2025      # the first simulated year; also ws3's period 0
 ws3PeriodLength <- 10L # years per ws3 planning period, and between its plans (ws3 planner only)
 launcherProjectLibrary()
@@ -102,12 +103,12 @@ out <- SpaDES.project::setupProject(
   ## modules (the last ones) follow .planner.
   modules = c("PredictiveEcology/Biomass_speciesData@03bd92d317400e37f64a048430539fcff3746452"
               , "PredictiveEcology/localEcozones@0e6afb366b927d7ba558e6adf19659fe445c1cda"        # ecoregions: BEC zones in BC
-              , "PredictiveEcology/Biomass_borealDataPrep@b8e4540016f81d05c9d3abfefedeeb988d257de6"
+              , vegetationModule("Biomass_borealDataPrep", "b8e4540016f81d05c9d3abfefedeeb988d257de6", .fire) # fireSense: modsForFireSense (R/fire.R)
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
               , "AllenLarocque/harvestConstraints_BC@801e4db5997a9296c2986e540e5d6ae36d28c6bf"    # THLB and harvest-constraint zones and rules
-              , "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26"         # growth
+              , vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", .fire) # growth; fireSense: modsForFireSense
               , "AllenLarocque/standInventory_LandR@3a62dd5ee3bb7a33ea919231b05fabe46e094313"     # stand inventory, each year before the harvest
               , "AllenLarocque/disturbanceApply_LandR@f8c4c12f83d77f5d5b1761c3d6c5a1e790cdc883"   # apply: removes the planned biomass (and burned cohorts)
               , "AllenLarocque/regenerate_LandR@3784e134adb106e3ec1ff14dee6cc0906c295287"         # replant: regenPrescriptions (and post-fire regeneration)
@@ -122,7 +123,7 @@ out <- SpaDES.project::setupProject(
                , "AllenLarocque/integrationSchemas@ade0c04fc75f1fd20d6475f02e93b2a245fd1b68 (>= 0.3.0)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@development (>= 3.2.1.9053)"
                , "PredictiveEcology/timberSupply@development (>= 0.0.0.9005)" # bcManagementUnit(); as harvestConstraints_BC needs
-               , "PredictiveEcology/LandR@development (>= 1.2.0.9064)"        # the SCANFI grid below
+               , landrPackage(.fire)                                           # the SCANFI grid below (R/fire.R)
                , "terra", "sf", "data.table"
                , if (.planner == "ws3") "reticulate (>= 1.41)"),                 # py_require(), below
   options = list(reproducible.shapefileRead = "terra::vect"),

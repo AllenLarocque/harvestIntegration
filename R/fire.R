@@ -21,7 +21,9 @@ scfmutilsPackage <- "AllenLarocque/scfmutils@3521c8e945a7f6b9f3a3482d6fbfbb0b592
 ## climateYear (modsForFireSense, as in the fireSense team's runs). docs/fire.md.
 fireSenseModuleCommits <- c(
   fireSense_ELFs            = "58fdbddc4a16e06170fb2b2eff38c1ea8d8e39c1",
-  fireSense_dataPrepFit     = "7074abcb29a39718edee7c7ede8ba69b8e6a2ef8",
+  ## 2026-12-01 (#122): later commits need LandR development >= 1.2.0.9069, which the modsForFireSense
+  ## LandR (1.2.0.9068) that Biomass_borealDataPrep needs is not
+  fireSense_dataPrepFit     = "4fb3a3ef76e31ea9145c39e713a6f9f2f0f3c80e",
   fireSense_ignitionFit     = "2788c4b83d8f4aee8dfc658c4eb05cb8356da6be",
   fireSense_spreadFit       = "c8a33c0c04b2b3758cef60d6a198049d6c7cf0e5",
   fireSense_dataPrepPredict = "3e4812af23095fa7740a822e750c244304fd1ac5",
@@ -33,8 +35,44 @@ climateModuleCommits <- c(
   climateYear    = "c34260b9eeb87542d0dc8811def8253f102cbfc8")
 fireSenseUtilsPackage <- "PredictiveEcology/fireSenseUtils@023801d60ffb4bd9135810a5a9ee2bb2e5b93988 (>= 0.2.3.9182)"
 
+## fireSense runs on the modsForFireSense branches of Biomass_borealDataPrep and Biomass_core (as the
+## fireSense team runs it; fireSense_dataPrepFit's nested vegetation builds fail with the development
+## pins). Pinned at those branches' heads of 2026-12-02. Only for .fire = "fireSense": the other
+## settings keep the project's pins, so their results are unchanged.
+fireSenseVegetationCommits <- c(
+  Biomass_borealDataPrep = "6cec66d83249d67b3ad9b3909cbaf7bdc7ac6d30",
+  Biomass_core           = "558c5eba5034c75966268600f180bfe916677759")
+
+## The pinned module string of a vegetation module: `defaultCommit` (the project's pin), or for fireSense
+## its fireSenseVegetationCommits entry
+vegetationModule <- function(module, defaultCommit, fire) {
+  sha <- if (identical(fire, "fireSense") && module %in% names(fireSenseVegetationCommits))
+    fireSenseVegetationCommits[[module]] else defaultCommit
+  paste0("PredictiveEcology/", module, "@", sha)
+}
+
+## LandR: the development branch; for fireSense its modsForFireSense branch, which the modsForFireSense
+## Biomass_borealDataPrep needs (makeAndCleanInitialCohortData(rasterToMatch)). Pinned by commit: that
+## branch (1.2.0.9068) is behind development (1.2.0.9069), so a version floor alone keeps development.
+fireSenseLandRCommit <- "ff8b146e949d1087cc7949a3fb5732a11263c16e"
+landrPackage <- function(fire) {
+  if (identical(fire, "fireSense")) paste0("PredictiveEcology/LandR@", fireSenseLandRCommit, " (>= 1.2.0.9067)")
+  else "PredictiveEcology/LandR@development (>= 1.2.0.9064)"
+}
+
 ## The `.fire` values global.R accepts
 fireOptions <- c("none", "scfm", "fireSense")
+
+## fireSense runs install other package versions (LandR from modsForFireSense, fireSenseUtils, ...):
+## they must use their own package library, so the project library, and the results of the other
+## settings, stay as they are. The library is set by R_USER_DATA_DIR (launcherProjectLibrary()).
+checkFireLibrary <- function(fire, userDataDir = Sys.getenv("R_USER_DATA_DIR")) {
+  if (identical(fire, "fireSense") && !nzchar(userDataDir))
+    stop('.fire = "fireSense" needs its own package library: start R with R_USER_DATA_DIR set to ',
+         'another folder (e.g. R_USER_DATA_DIR=~/.local/share/R-fireSense Rscript global.R); ',
+         'see docs/fire.md', call. = FALSE)
+  invisible(fire)
+}
 
 checkFire <- function(fire) {
   if (length(fire) != 1L || is.na(fire) || !fire %in% fireOptions)
@@ -121,10 +159,16 @@ fireFrameworkParams <- function(fire) {
 ##   (drive_deauth()); no token is created or read;
 ## - fireSense_ELFs needs `studyArea_fireSense` (area of interest plus a buffer, within `studyArea`).
 ##   The study area here is the management unit itself, so it is passed unbuffered: fires that would
-##   spread in from outside the unit are not simulated.
+##   spread in from outside the unit are not simulated;
+## - LandR assertions are turned off (below).
 fireSetup <- function(out) {
   if (identical(out$.fire, "fireSense")) {
     googledrive::drive_deauth()
+    ## LandR assertions off, as the fireSense team runs fireSense: with them on,
+    ## fireSense_dataPrepFit's nested vegetation build stops in LandR::assert2 (code 235) because
+    ## fireSense's land-cover map has codes outside Biomass_borealDataPrep's list, so its class-240
+    ## replacement is skipped and ecoregion groups such as "3_240" remain (docs/fire.md)
+    options(LandR.assertions = FALSE)
     out$studyArea_fireSense <- terra::vect(out$studyArea)
   }
   out
