@@ -244,3 +244,26 @@ test_that("global.R's init order (loadOrder): none and scfm as before; fireSense
     expect_false(anyDuplicated(lo) > 0)
   }
 })
+
+test_that("fireSense's species table merges the hybrid spruce; other settings get no species table", {
+  ## none and scfm: fireSetup() leaves setupProject()'s output as it is (no sppEquiv)
+  out0 <- list(.fire = "none", studyArea = "sa", paths = list(inputPath = "in"))
+  for (fire in c("none", "scfm")) {
+    out0$.fire <- fire
+    expect_identical(fireSetup(out0), out0)
+  }
+  ## fireSense: speciesInStudyArea()'s table, asked to merge into Engelmann spruce
+  seen <- NULL
+  fake <- function(studyArea, dPath, mergeHybridSpruce) {
+    seen <<- list(studyArea = studyArea, dPath = dPath, merge = mergeHybridSpruce)
+    list(sppEquiv = data.table(LandR = c("Pice_eng", "Pice_eng", "Pinu_con"),
+                               SCANFI = c("PICE_ENG", "PICE_ENG_GLA", "PINU_CON_LAT")))
+  }
+  se <- fireSenseSppEquiv("sa", "in", speciesInStudyArea = fake)
+  expect_identical(seen, list(studyArea = "sa", dPath = "in", merge = "engelmann"))
+  expect_false("Pice_eng_gla" %in% se$LandR)
+  expect_identical(se$LandR[se$SCANFI == "PICE_ENG_GLA"], "Pice_eng")
+  unmerged <- function(...) list(sppEquiv = data.table(LandR = c("Pice_eng", "Pice_eng_gla")))
+  expect_error(fireSenseSppEquiv("sa", "in", speciesInStudyArea = unmerged), "Pice_eng_gla")
+  expect_error(fireSenseSppEquiv("sa", "in", speciesInStudyArea = function(...) list()), "no sppEquiv")
+})

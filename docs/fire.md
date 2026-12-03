@@ -120,7 +120,7 @@ then record what was left). Keep this in mind when comparing the two models.
 
 ## fireSense (`.fire = "fireSense"`): configuration and status (2026-12-02)
 
-`.fire = "fireSense"` is configured. The NBAC download and the module order, which stopped the first runs, are fixed (see "NBAC download" and "Module order" below).
+`.fire = "fireSense"` is configured. The NBAC download and the module order, which stopped the first runs, are fixed (see "NBAC download" and "Module order" below). Every problem met so far, with its cause, our fix and a possible upstream fix, is in `docs/fireSense-integration-issues.md`.
 
 ### How it is configured (R/fire.R)
 
@@ -133,6 +133,7 @@ then record what was left). Keep this in mind when comparing the two models.
 | Vegetation (fireSense only) | `Biomass_borealDataPrep` 6cec66d and `Biomass_core` 558c5eb, the heads of their `modsForFireSense` branches on 2026-12-02. The fireSense team's runs name these branches without pinning them, so these are the commits they use as of today. The other `.fire` settings keep the project's pins (b8e4540, ea4d586); the submodule gitlinks stay at those, and a fireSense run checks out the `modsForFireSense` commits in the working tree |
 | Package library | fireSense runs must use their own library: `R_USER_DATA_DIR=<folder> Rscript global.R`, else `global.R` stops (`checkFireLibrary()`). They install other versions (LandR from `modsForFireSense`), and the shared library must not change, or the other settings would no longer reproduce |
 | Google Drive | The ledgers are public: `fireSetup()` calls `googledrive::drive_deauth()`. No sign-in, no token |
+| Species | `sppEquiv` from `LandR::speciesInStudyArea(mergeHybridSpruce = "engelmann")`: the hybrid white x Engelmann spruce merged into Engelmann spruce, as in the spread fit (`fireSenseSppEquiv()`; issues doc entry 6). The other `.fire` settings keep the default table, the hybrid its own species |
 | Study area | `studyArea_fireSense` = the management unit, unbuffered: fireSense's modules work over `studyArea`, which must cover it. Fires spreading in from outside the unit are not simulated |
 | LandR assertions | Off for fireSense runs, as in the fireSense team's runs (see "Pin choices" below) |
 | Framework | As for scfm: `fireApplyPriority` 5.18, `postFireRegenPriority` 5.23 (fireSense burns at 5.13, before growth) |

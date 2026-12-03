@@ -199,8 +199,28 @@ fireSetup <- function(out) {
     ## replacement is skipped and ecoregion groups such as "3_240" remain (docs/fire.md)
     options(LandR.assertions = FALSE)
     out$studyArea_fireSense <- terra::vect(out$studyArea)
+    ## the species of the spread fit (docs/fireSense-integration-issues.md)
+    out$sppEquiv <- reproducible::Cache(fireSenseSppEquiv, studyArea = out$studyArea,
+                                        destinationPath = out$paths$inputPath,
+                                        omitArgs = "destinationPath")
   }
   out
+}
+
+## fireSense: the species table (`sppEquiv`) of a fireSense run. fireSense_dataPrepFit's init replaces
+## sim$sppEquiv with the spread fit's, in which the hybrid white x Engelmann spruce (Pice_eng_gla) is
+## merged into Engelmann spruce (Pice_eng); with the project's table (Biomass_speciesData's default,
+## the hybrid its own species) Biomass_borealDataPrep then finds no traits for Pice_eng_gla.
+## LandR::speciesInStudyArea() returns the study area's table with that merge (the table fireSense's
+## modules build for themselves). Supplied as `sppEquiv`, Biomass_speciesData merges the hybrid's layer
+## into Pice_eng, so the vegetation and the fit have the same species. Only for .fire = "fireSense".
+fireSenseSppEquiv <- function(studyArea, destinationPath, speciesInStudyArea = LandR::speciesInStudyArea) {
+  sppEquiv <- speciesInStudyArea(studyArea, dPath = destinationPath, mergeHybridSpruce = "engelmann")$sppEquiv
+  if (is.null(sppEquiv) || !NROW(sppEquiv))
+    stop("LandR::speciesInStudyArea() returned no sppEquiv: LandR >= 1.2.0.9021 is needed", call. = FALSE)
+  if ("Pice_eng_gla" %in% sppEquiv$LandR)
+    stop("the fireSense species table still has Pice_eng_gla as its own species", call. = FALSE)
+  sppEquiv
 }
 
 ## The fire modules' place in the init order: after the vegetation, harvest and framework modules,
