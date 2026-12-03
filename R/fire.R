@@ -111,16 +111,39 @@ fireEventPriorities <- function(fire) {
   list(apply = b + 0.05, regen = b + 0.1)
 }
 
-## The modules of the fire slot, pinned by commit: none for "none"; for "scfm", scfm's data
-## preparation (fire regime calibration), ignition, escape and spread (in that order: all three
-## yearly events run at priority 7.5, ordered by the module order)
+## fireSense's data-preparation modules, which global.R lists ahead of Biomass_borealDataPrep:
+## fireSense_dataPrepFit's init (and its dataPrepBuild, at priority 0) must run before the other
+## modules' inits, as its code says. It declares `standAgeMap` as an output, so Biomass_borealDataPrep
+## does not build one, and sets it only in that init; listed after Biomass_borealDataPrep, its init
+## came later and Biomass_borealDataPrep's init found no `standAgeMap`. The climate modules and
+## fireSense_ELFs come with it, as its inputs. They follow Biomass_speciesData, whose
+## `rasterToMatch_biomassParam` fireSense_dataPrepFit's .inputObjects uses.
+fireSenseDataPrepModules <- c("canClimateData", "climateYear", "fireSense_ELFs", "fireSense_dataPrepFit")
+
+fireSenseModuleString <- function(modules) {
+  commits <- c(climateModuleCommits, fireSenseModuleCommits)
+  paste0("PredictiveEcology/", modules, "@", commits[modules])
+}
+
+## The fire slot's modules listed ahead of Biomass_borealDataPrep in global.R: fireSense's
+## data-preparation modules for "fireSense", none otherwise (so the other settings' module lists
+## are as before)
+fireDataPrepModules <- function(fire) {
+  if (identical(checkFire(fire), "fireSense")) fireSenseModuleString(fireSenseDataPrepModules)
+  else character()
+}
+
+## The modules of the fire slot listed last in global.R, pinned by commit: none for "none"; for
+## "scfm", scfm's data preparation (fire regime calibration), ignition, escape and spread (in that
+## order: all three yearly events run at priority 7.5, ordered by the module order); for "fireSense",
+## its modules other than fireDataPrepModules()
 fireModules <- function(fire) {
   switch(checkFire(fire),
          none = character(),
          scfm = paste0("AllenLarocque/scfm@", scfmCommit, "/modules/",
                        c("scfmDataPrep", "scfmIgnition", "scfmEscape", "scfmSpread")),
-         fireSense = c(paste0("PredictiveEcology/", names(climateModuleCommits), "@", climateModuleCommits),
-                       paste0("PredictiveEcology/", names(fireSenseModuleCommits), "@", fireSenseModuleCommits)))
+         fireSense = fireSenseModuleString(setdiff(c(names(climateModuleCommits), names(fireSenseModuleCommits)),
+                                                   fireSenseDataPrepModules)))
 }
 
 ## The packages the fire slot adds to the project library

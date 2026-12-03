@@ -201,3 +201,27 @@ test_that("only fireSense changes the vegetation and LandR pins, and it needs it
   expect_identical(p$fireSense_spreadFit$doFit, FALSE)
   expect_identical(p$fireSense_ignitionFit$doFit, FALSE)
 })
+
+test_that("global.R's module lists: none and scfm as before; fireSense data prep before Biomass_borealDataPrep", {
+  ## fixtures/moduleLists-none-scfm.txt: the lists before fireSense's data prep moved
+  fx <- readLines(testthat::test_path("fixtures", "moduleLists-none-scfm.txt"))
+  heads <- grep("^## ", fx)
+  for (i in seq_along(heads)) {
+    key <- strsplit(sub("^## ", "", fx[heads[i]]), " ")[[1]]
+    last <- if (i < length(heads)) heads[i + 1] - 1 else length(fx)
+    expect_identical(globalModuleList(key[1], key[2]), fx[(heads[i] + 1):last], info = fx[heads[i]])
+  }
+  for (planner in c("simple", "ws3")) {
+    m <- globalModuleList("fireSense", planner)
+    nm <- sub("^[^/]+/([^@]+)@.*$", "\\1", m)
+    expect_true(all(match(fireSenseDataPrepModules, nm) < match("Biomass_borealDataPrep", nm)))
+    expect_true(all(match(fireSenseDataPrepModules, nm) > match("Biomass_speciesData", nm)))
+    ## every fireSense module once, pinned by commit, as before
+    expect_setequal(nm[grepl("^(fireSense_|canClimateData$|climateYear$)", nm)],
+                    c(names(climateModuleCommits), names(fireSenseModuleCommits)))
+    expect_false(anyDuplicated(nm) > 0)
+    expect_true(all(grepl("@[0-9a-f]{40}$", c(fireDataPrepModules("fireSense"), fireModules("fireSense")))))
+  }
+  expect_identical(fireDataPrepModules("none"), character())
+  expect_identical(fireDataPrepModules("scfm"), character())
+})

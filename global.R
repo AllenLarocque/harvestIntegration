@@ -103,6 +103,7 @@ out <- SpaDES.project::setupProject(
   ## modules (the last ones) follow .planner.
   modules = c("PredictiveEcology/Biomass_speciesData@03bd92d317400e37f64a048430539fcff3746452"
               , "PredictiveEcology/localEcozones@0e6afb366b927d7ba558e6adf19659fe445c1cda"        # ecoregions: BEC zones in BC
+              , fireDataPrepModules(.fire)                                                        # fireSense: its data prep, before Biomass_borealDataPrep (R/fire.R)
               , vegetationModule("Biomass_borealDataPrep", "b8e4540016f81d05c9d3abfefedeeb988d257de6", .fire) # fireSense: modsForFireSense (R/fire.R)
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
