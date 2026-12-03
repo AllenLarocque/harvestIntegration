@@ -111,7 +111,8 @@ fireEventPriorities <- function(fire) {
   list(apply = b + 0.05, regen = b + 0.1)
 }
 
-## fireSense's data-preparation modules, which global.R lists ahead of Biomass_borealDataPrep:
+## fireSense's data-preparation modules, which global.R lists, and inits (its initOrder, simInit's
+## loadOrder), ahead of Biomass_borealDataPrep:
 ## fireSense_dataPrepFit's init (and its dataPrepBuild, at priority 0) must run before the other
 ## modules' inits, as its code says. It declares `standAgeMap` as an output, so Biomass_borealDataPrep
 ## does not build one, and sets it only in that init; listed after Biomass_borealDataPrep, its init
@@ -202,6 +203,9 @@ fireSetup <- function(out) {
   out
 }
 
-## The fire modules' place in the init order: after the vegetation, harvest and framework modules
+## The fire modules' place in the init order: after the vegetation, harvest and framework modules,
+## except fireSense's data preparation (fireSenseDataPrepModules), which global.R's initOrder puts
+## before Biomass_borealDataPrep
 fireInitOrder <- c("scfmDataPrep", "scfmIgnition", "scfmEscape", "scfmSpread",
-                   names(climateModuleCommits), names(fireSenseModuleCommits))
+                   setdiff(c(names(climateModuleCommits), names(fireSenseModuleCommits)),
+                           fireSenseDataPrepModules))

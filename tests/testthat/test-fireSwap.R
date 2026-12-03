@@ -225,3 +225,22 @@ test_that("global.R's module lists: none and scfm as before; fireSense data prep
   expect_identical(fireDataPrepModules("none"), character())
   expect_identical(fireDataPrepModules("scfm"), character())
 })
+
+test_that("global.R's init order (loadOrder): none and scfm as before; fireSense data prep inits before Biomass_borealDataPrep", {
+  ## fixtures/loadOrders-none-scfm.txt: the orders before fireSense's data prep moved
+  fx <- readLines(testthat::test_path("fixtures", "loadOrders-none-scfm.txt"))
+  heads <- grep("^## ", fx)
+  for (i in seq_along(heads)) {
+    key <- strsplit(sub("^## ", "", fx[heads[i]]), " ")[[1]]
+    last <- if (i < length(heads)) heads[i + 1] - 1 else length(fx)
+    expect_identical(globalLoadOrder(key[1], key[2]), fx[(heads[i] + 1):last], info = fx[heads[i]])
+  }
+  for (planner in c("simple", "ws3")) {
+    lo <- globalLoadOrder("fireSense", planner)
+    expect_true(all(match(fireSenseDataPrepModules, lo) < match("Biomass_borealDataPrep", lo)))
+    expect_true(all(match(fireSenseDataPrepModules, lo) > match("Biomass_speciesData", lo)))
+    expect_identical(match(fireSenseDataPrepModules, lo), sort(match(fireSenseDataPrepModules, lo)))
+    expect_true(all(match(c("fireSense_ignitionFit", "fireSense_burn"), lo) > match("regenerate_LandR", lo)))
+    expect_false(anyDuplicated(lo) > 0)
+  }
+})
