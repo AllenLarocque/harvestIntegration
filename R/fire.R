@@ -1,0 +1,234 @@
+## The fire slot, set by `.fire` in global.R. Fire goes through the project's disturbance framework
+## only (docs/fire.md):
+##   fire module, burn event          -> rstCurrentBurn (> 0 = burned this year)
+##   disturbanceApply_LandR applyFire -> applied wildfire rows (disturbanceTable::recordBurn()) and
+##                                       the burned cohorts removed (applyDisturbanceEvents())
+##   regenerate_LandR postFireRegen   -> LandR's serotiny and resprouting on those pixels
+##   standInventory_LandR             -> years since disturbance reset by the wildfire rows
+## all in the fire year. The fire module is interchangeable: each writes rstCurrentBurn in an event
+## named `burn`; only the module list and that event's priority (fireBurnPriority()) differ.
+## Sourced from the project folder by global.R and the tests.
+
+## scfm, pinned by commit: the fork's release v2.1.0.9001, and the scfmutils release its modules ask
+## for, v2.0.9.9012 (its fireMultiplier argument). The scfm modules' reqdPkgs name the same scfmutils
+## commit; keep the two equal.
+scfmCommit <- "d0fb5e84c14d65d4846dc56b6b2d7bf7859e8953"  # AllenLarocque/scfm tag v2.1.0.9001
+scfmutilsPackage <- "AllenLarocque/scfmutils@2ba92c482e4e4e4742c31d47583505414d33ea8c (>= 2.0.9.9012)"  # tag v2.0.9.9012
+
+## fireSense, predict only: the fireSense child modules pinned by commit (PredictiveEcology
+## development heads of 2026-12-02, the code of the fit ledgers of 2026-11-23 to 2026-12-01). The fit
+## modules are included because they read the ledger's fits when doFit = FALSE (they fit nothing);
+## fireSense_ignitionPredict and fireSense_burn take their outputs. Climate from canClimateData and
+## climateYear (modsForFireSense, as in the fireSense team's runs). docs/fire.md.
+fireSenseModuleCommits <- c(
+  fireSense_ELFs            = "58fdbddc4a16e06170fb2b2eff38c1ea8d8e39c1",
+  ## 2026-12-01 (#122): later commits need LandR development >= 1.2.0.9069, which the modsForFireSense
+  ## LandR (1.2.0.9068) that Biomass_borealDataPrep needs is not
+  fireSense_dataPrepFit     = "4fb3a3ef76e31ea9145c39e713a6f9f2f0f3c80e",
+  fireSense_ignitionFit     = "2788c4b83d8f4aee8dfc658c4eb05cb8356da6be",
+  fireSense_spreadFit       = "c8a33c0c04b2b3758cef60d6a198049d6c7cf0e5",
+  fireSense_dataPrepPredict = "3e4812af23095fa7740a822e750c244304fd1ac5",
+  fireSense_ignitionPredict = "dbc29a6375e29cbb962d4743b640b77157793a79",
+  fireSense_spreadPredict   = "d4bc669fa527a654d7c9cfad942e49eb50d98320",
+  fireSense_burn            = "b26bbc73a11c906b328594268e47660ede8a3cf2")
+climateModuleCommits <- c(
+  canClimateData = "2030c5261b962175b74660ecd690a6a96d69b7dc",
+  climateYear    = "c34260b9eeb87542d0dc8811def8253f102cbfc8")
+fireSenseUtilsPackage <- "PredictiveEcology/fireSenseUtils@023801d60ffb4bd9135810a5a9ee2bb2e5b93988 (>= 0.2.3.9182)"
+## reproducible for fireSense runs: AllenLarocque/reproducible's allen-dev with the resume of a download
+## cut short (Range requests). fireSense_dataPrepFit downloads the national NBAC polygons (1.26 GB) from
+## a server that ends every connection at about 1.08 GB, which the released single-stream download
+## cannot get past. Only for .fire = "fireSense" (its own library): the other settings are unchanged.
+fireSenseReproduciblePackage <- "AllenLarocque/reproducible@1aa5b6f3eea7297fc89e0bfef3ef3d4be2601db9 (>= 3.2.1.9091)"
+
+## fireSense runs on the modsForFireSense branches of Biomass_borealDataPrep and Biomass_core (as the
+## fireSense team runs it; fireSense_dataPrepFit's nested vegetation builds fail with the development
+## pins). Pinned at those branches' heads of 2026-12-02. Only for .fire = "fireSense": the other
+## settings keep the project's pins, so their results are unchanged.
+fireSenseVegetationCommits <- c(
+  Biomass_borealDataPrep = "6cec66d83249d67b3ad9b3909cbaf7bdc7ac6d30",
+  Biomass_core           = "558c5eba5034c75966268600f180bfe916677759")
+
+## The pinned module string of a vegetation module: `defaultCommit` (the project's pin), or for fireSense
+## its fireSenseVegetationCommits entry
+vegetationModule <- function(module, defaultCommit, fire) {
+  sha <- if (identical(fire, "fireSense") && module %in% names(fireSenseVegetationCommits))
+    fireSenseVegetationCommits[[module]] else defaultCommit
+  paste0("PredictiveEcology/", module, "@", sha)
+}
+
+## LandR, pinned by commit: a development commit (1.2.0.9066, 2026-11-27); for fireSense its
+## modsForFireSense branch, which the modsForFireSense Biomass_borealDataPrep needs
+## (makeAndCleanInitialCohortData(rasterToMatch)). That branch (1.2.0.9068) is behind development
+## (1.2.0.9069), so a version floor alone would keep development.
+landrCommit <- "af782cb9c13be7918c8d2822cef318ffd201d660"
+fireSenseLandRCommit <- "ff8b146e949d1087cc7949a3fb5732a11263c16e"
+landrPackage <- function(fire) {
+  if (identical(fire, "fireSense")) paste0("PredictiveEcology/LandR@", fireSenseLandRCommit, " (>= 1.2.0.9067)")
+  else paste0("PredictiveEcology/LandR@", landrCommit, " (>= 1.2.0.9064)")
+}
+
+## The `.fire` values global.R accepts
+fireOptions <- c("none", "scfm", "fireSense")
+
+## fireSense runs install other package versions (LandR from modsForFireSense, fireSenseUtils, ...):
+## they must use their own package library, so the project library, and the results of the other
+## settings, stay as they are. The library is set by R_USER_DATA_DIR (launcherProjectLibrary()).
+checkFireLibrary <- function(fire, userDataDir = Sys.getenv("R_USER_DATA_DIR")) {
+  if (identical(fire, "fireSense") && !nzchar(userDataDir))
+    stop('.fire = "fireSense" needs its own package library: start R with R_USER_DATA_DIR set to ',
+         'another folder (e.g. R_USER_DATA_DIR=~/.local/share/R-fireSense Rscript global.R); ',
+         'see docs/fire.md', call. = FALSE)
+  invisible(fire)
+}
+
+checkFire <- function(fire) {
+  if (length(fire) != 1L || is.na(fire) || !fire %in% fireOptions)
+    stop(".fire must be one of ", paste0('"', fireOptions, '"', collapse = ", "), ", got ",
+         deparse(fire), call. = FALSE)
+  fire
+}
+
+## The module that writes `rstCurrentBurn` in its `burn` event, for each fire model
+fireProducer <- function(fire) {
+  switch(fire,
+         scfm = "scfmSpread",
+         fireSense = "fireSense_burn",
+         stop("no fire producer for .fire = ", deparse(fire), call. = FALSE))
+}
+
+## The priority of the producer's burn event: scfm burns after Biomass_core's growth (6) and ageing
+## (7); fireSense before growth
+fireBurnPriority <- function(fire) {
+  switch(fire,
+         scfm = 7.5,
+         fireSense = 5.13,
+         stop("no burn priority for .fire = ", deparse(fire), call. = FALSE))
+}
+
+## The priorities of the two framework events that follow the burn in the same year: record and
+## remove (disturbanceApply_LandR applyFire), then regenerate (regenerate_LandR postFireRegen).
+## Both come before any later event of the year that reads cohorts, and, for fireSense, before growth.
+fireEventPriorities <- function(fire) {
+  b <- fireBurnPriority(fire)
+  list(apply = b + 0.05, regen = b + 0.1)
+}
+
+## fireSense's data-preparation modules, which global.R lists, and inits (its initOrder, simInit's
+## loadOrder), ahead of Biomass_borealDataPrep:
+## fireSense_dataPrepFit's init (and its dataPrepBuild, at priority 0) must run before the other
+## modules' inits, as its code says. It declares `standAgeMap` as an output, so Biomass_borealDataPrep
+## does not build one, and sets it only in that init; listed after Biomass_borealDataPrep, its init
+## came later and Biomass_borealDataPrep's init found no `standAgeMap`. The climate modules and
+## fireSense_ELFs come with it, as its inputs. They follow Biomass_speciesData, whose
+## `rasterToMatch_biomassParam` fireSense_dataPrepFit's .inputObjects uses.
+fireSenseDataPrepModules <- c("canClimateData", "climateYear", "fireSense_ELFs", "fireSense_dataPrepFit")
+
+fireSenseModuleString <- function(modules) {
+  commits <- c(climateModuleCommits, fireSenseModuleCommits)
+  paste0("PredictiveEcology/", modules, "@", commits[modules])
+}
+
+## The fire slot's modules listed ahead of Biomass_borealDataPrep in global.R: fireSense's
+## data-preparation modules for "fireSense", none otherwise (so the other settings' module lists
+## are as before)
+fireDataPrepModules <- function(fire) {
+  if (identical(checkFire(fire), "fireSense")) fireSenseModuleString(fireSenseDataPrepModules)
+  else character()
+}
+
+## The modules of the fire slot listed last in global.R, pinned by commit: none for "none"; for
+## "scfm", scfm's data preparation (fire regime calibration), ignition, escape and spread (in that
+## order: all three yearly events run at priority 7.5, ordered by the module order); for "fireSense",
+## its modules other than fireDataPrepModules()
+fireModules <- function(fire) {
+  switch(checkFire(fire),
+         none = character(),
+         scfm = paste0("AllenLarocque/scfm@", scfmCommit, "/modules/",
+                       c("scfmDataPrep", "scfmIgnition", "scfmEscape", "scfmSpread")),
+         fireSense = fireSenseModuleString(setdiff(c(names(climateModuleCommits), names(fireSenseModuleCommits)),
+                                                   fireSenseDataPrepModules)))
+}
+
+## The packages the fire slot adds to the project library
+firePackages <- function(fire) {
+  switch(checkFire(fire), none = character(), scfm = scfmutilsPackage,
+         fireSense = c(fireSenseReproduciblePackage, fireSenseUtilsPackage, "googledrive"))
+}
+
+## The module parameters of the fire slot, to merge into global.R's (utils::modifyList()): the
+## framework events at fireEventPriorities(), wildfire rows resetting years since disturbance,
+## and the fire model's own settings. "none" adds nothing, so the run is as without the slot.
+fireParams <- function(fire, targetN = 2000) {
+  if (checkFire(fire) == "none") return(list())
+  model <- switch(fire,
+                  ## fire regime calibration sample size (scfm's default is 4000; 2000 as in the
+                  ## WS3-FRESH project)
+                  scfm = list(scfmDataPrep = list(targetN = targetN)),
+                  ## predict only: the fit modules read the newest ledger fits ("latest") and fit nothing
+                  fireSense = list(
+                    .globals = list(spreadFitFilename = "latest", ignitionFitFilename = "latest"),
+                    fireSense_dataPrepFit = list(doFit = FALSE),
+                    fireSense_ignitionFit = list(doFit = FALSE),
+                    fireSense_spreadFit = list(doFit = FALSE)))
+  c(fireFrameworkParams(fire), model)
+}
+
+## The framework part of fireParams(), for either fire model ("scfm" or "fireSense", whether or not
+## it is an option of `.fire` yet): the same for both apart from the priorities and fireSource
+fireFrameworkParams <- function(fire) {
+  pr <- fireEventPriorities(fire)
+  list(
+    disturbanceApply_LandR = list(fireApplyPriority = pr$apply, fireSource = fireProducer(fire)),
+    regenerate_LandR = list(postFireRegenPriority = pr$regen, postFireTypes = "wildfire"),
+    ## the fire event runs after the year's growth (scfm), when a stand can hold less biomass
+    ## than at the inventory: wildfire rows reset years since disturbance by their severity
+    standInventory_LandR = list(standReplacingTypes = "wildfire"))
+}
+
+## Before simInit, on setupProject()'s output `out` (returns it): for fireSense,
+## - its fit ledgers on Google Drive are public: no sign-in, googledrive's public API key
+##   (drive_deauth()); no token is created or read;
+## - fireSense_ELFs needs `studyArea_fireSense` (area of interest plus a buffer, within `studyArea`).
+##   The study area here is the management unit itself, so it is passed unbuffered: fires that would
+##   spread in from outside the unit are not simulated;
+## - LandR assertions are turned off (below).
+fireSetup <- function(out) {
+  if (identical(out$.fire, "fireSense")) {
+    googledrive::drive_deauth()
+    ## LandR assertions off, as the fireSense team runs fireSense: with them on,
+    ## fireSense_dataPrepFit's nested vegetation build stops in LandR::assert2 (code 235) because
+    ## fireSense's land-cover map has codes outside Biomass_borealDataPrep's list, so its class-240
+    ## replacement is skipped and ecoregion groups such as "3_240" remain (docs/fire.md)
+    options(LandR.assertions = FALSE)
+    out$studyArea_fireSense <- terra::vect(out$studyArea)
+    ## the species of the spread fit (docs/fireSense-integration-issues.md)
+    out$sppEquiv <- reproducible::Cache(fireSenseSppEquiv, studyArea = out$studyArea,
+                                        destinationPath = out$paths$inputPath,
+                                        omitArgs = "destinationPath")
+  }
+  out
+}
+
+## fireSense: the species table (`sppEquiv`) of a fireSense run. fireSense_dataPrepFit's init replaces
+## sim$sppEquiv with the spread fit's, in which the hybrid white x Engelmann spruce (Pice_eng_gla) is
+## merged into Engelmann spruce (Pice_eng); with the project's table (Biomass_speciesData's default,
+## the hybrid its own species) Biomass_borealDataPrep then finds no traits for Pice_eng_gla.
+## LandR::speciesInStudyArea() returns the study area's table with that merge (the table fireSense's
+## modules build for themselves). Supplied as `sppEquiv`, Biomass_speciesData merges the hybrid's layer
+## into Pice_eng, so the vegetation and the fit have the same species. Only for .fire = "fireSense".
+fireSenseSppEquiv <- function(studyArea, destinationPath, speciesInStudyArea = LandR::speciesInStudyArea) {
+  sppEquiv <- speciesInStudyArea(studyArea, dPath = destinationPath, mergeHybridSpruce = "engelmann")$sppEquiv
+  if (is.null(sppEquiv) || !NROW(sppEquiv))
+    stop("LandR::speciesInStudyArea() returned no sppEquiv: LandR >= 1.2.0.9021 is needed", call. = FALSE)
+  if ("Pice_eng_gla" %in% sppEquiv$LandR)
+    stop("the fireSense species table still has Pice_eng_gla as its own species", call. = FALSE)
+  sppEquiv
+}
+
+## The fire modules' place in the init order: after the vegetation, harvest and framework modules,
+## except fireSense's data preparation (fireSenseDataPrepModules), which global.R's initOrder puts
+## before Biomass_borealDataPrep
+fireInitOrder <- c("scfmDataPrep", "scfmIgnition", "scfmEscape", "scfmSpread",
+                   setdiff(c(names(climateModuleCommits), names(fireSenseModuleCommits)),
+                           fireSenseDataPrepModules))
