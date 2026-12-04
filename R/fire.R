@@ -9,10 +9,11 @@
 ## named `burn`; only the module list and that event's priority (fireBurnPriority()) differ.
 ## Sourced from the project folder by global.R and the tests.
 
-## scfm, pinned by commit (Allen's fork, as in the WS3-FRESH project), and the scfmutils commit it
-## needs (its fireMultiplier argument)
-scfmCommit <- "9213cb43a4a0a79d7874a8e0dab568ee5c4110b3"
-scfmutilsPackage <- "AllenLarocque/scfmutils@3521c8e945a7f6b9f3a3482d6fbfbb0b592e469d (>= 2.0.9.9012)"
+## scfm, pinned by commit: the fork's release v2.1.0.9001, and the scfmutils release its modules ask
+## for, v2.0.9.9012 (its fireMultiplier argument). The scfm modules' reqdPkgs name the same scfmutils
+## commit; keep the two equal.
+scfmCommit <- "d0fb5e84c14d65d4846dc56b6b2d7bf7859e8953"  # AllenLarocque/scfm tag v2.1.0.9001
+scfmutilsPackage <- "AllenLarocque/scfmutils@2ba92c482e4e4e4742c31d47583505414d33ea8c (>= 2.0.9.9012)"  # tag v2.0.9.9012
 
 ## fireSense, predict only: the fireSense child modules pinned by commit (PredictiveEcology
 ## development heads of 2026-12-02, the code of the fit ledgers of 2026-11-23 to 2026-12-01). The fit

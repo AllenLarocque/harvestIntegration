@@ -58,7 +58,7 @@ for a fire run.
 
 | | scfm (`.fire = "scfm"`, runs) | fireSense (`.fire = "fireSense"`, runs; see below) |
 |---|---|---|
-| Fire modules | `scfmDataPrep`, `scfmIgnition`, `scfmEscape`, `scfmSpread` (AllenLarocque/scfm at 9213cb4, submodule `modules/scfm`), with scfmutils (AllenLarocque, 3521c8e) | `fireSense_ELFs`, the fit modules with `doFit = FALSE` (`fireSense_dataPrepFit`, `fireSense_ignitionFit`, `fireSense_spreadFit`: they read the ledger), `fireSense_dataPrepPredict`, `fireSense_ignitionPredict`, `fireSense_spreadPredict`, `fireSense_burn`; climate (`canClimateData`, `climateYear`) |
+| Fire modules | `scfmDataPrep`, `scfmIgnition`, `scfmEscape`, `scfmSpread` (AllenLarocque/scfm at d0fb5e8, release v2.1.0.9001, submodule `modules/scfm`), with scfmutils (AllenLarocque, 2ba92c4, release v2.0.9.9012) | `fireSense_ELFs`, the fit modules with `doFit = FALSE` (`fireSense_dataPrepFit`, `fireSense_ignitionFit`, `fireSense_spreadFit`: they read the ledger), `fireSense_dataPrepPredict`, `fireSense_ignitionPredict`, `fireSense_spreadPredict`, `fireSense_burn`; climate (`canClimateData`, `climateYear`) |
 | Producer (`fireProducer()`) | `scfmSpread` | `fireSense_burn` |
 | Burn priority (`fireBurnPriority()`) | 7.5 | 5.13 |
 | `fireApplyPriority` / `postFireRegenPriority` | 7.55 / 7.6 | 5.18 / 5.23 |
