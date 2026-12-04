@@ -171,9 +171,10 @@ the first ws3 plan (after the inits and the first yield-curve update). `harvestS
 Two settings keep ws3 runs reproducible and correct:
 
 - ws3's spatial allocation picks cells with Python's `numpy.random`, which `set.seed()` does not
-  reach. `global.R` also seeds Python's `random` and `numpy.random` with `.seed`
-  (`reticulate::py_set_seed()`) and sets `PYTHONHASHSEED` before Python starts. Two runs with the
-  same seed then plan the same cells in every year (checked on TSA 40, 2025–2035). The hash seed is
+  reach. `global.R` passes `.seed` to `biomass_ws3Harvest` (`pythonSeed`), which seeds Python's
+  `random` and `numpy.random` from (`.seed`, plan year) just before each plan's spatial allocation,
+  and sets `PYTHONHASHSEED` before Python starts. Two runs with the same seed then plan the same
+  cells in every year, whatever else drew from Python's generators before the plan. The hash seed is
   read only when Python starts, so `global.R` stops (`checkPythonHashSeed()`) if Python is already
   running in the session without it (e.g. a second `source("global.R")`): start a fresh R session.
 - The inits of the two ws3 modules are not cached (`.useCache = FALSE`): `biomass_ws3Harvest`'s init
