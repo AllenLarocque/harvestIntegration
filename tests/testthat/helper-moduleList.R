@@ -38,3 +38,27 @@ globalLoadOrder <- function(fire, planner) {
                  sub("^.*/modules/", "", globalModuleList(fire, planner)), mods)
   union(intersect(env$initOrder, mods), mods)
 }
+
+## The `packages` argument of global.R's setupProject() call, evaluated for a `.fire` and `.planner`
+## without running setupProject()
+globalPackageList <- function(fire, planner) {
+  root <- testthat::test_path("..", "..")
+  env <- new.env(parent = globalenv())
+  sys.source(file.path(root, "R", "launcherSetup.R"), envir = env)
+  sys.source(file.path(root, "R", "fire.R"), envir = env)
+  env$.fire <- fire
+  env$.planner <- planner
+  findPackages <- function(e) {
+    if (!is.call(e)) return(NULL)
+    if (!is.null(names(e)) && "packages" %in% names(e) &&
+        identical(deparse(e[[1]]), "SpaDES.project::setupProject"))
+      return(e[["packages"]])
+    for (a in as.list(e)[-1]) { m <- findPackages(a); if (!is.null(m)) return(m) }
+    NULL
+  }
+  for (e in parse(file.path(root, "global.R"), keep.source = FALSE)) {
+    m <- findPackages(e)
+    if (!is.null(m)) return(eval(m, env))
+  }
+  stop("no setupProject(packages = ) in global.R")
+}

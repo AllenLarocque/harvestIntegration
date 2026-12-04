@@ -116,14 +116,15 @@ out <- SpaDES.project::setupProject(
               , plannerModules(.planner)                                                          # plan (R/launcherSetup.R)
               , fireModules(.fire)),                                                              # fire (R/fire.R)
   times = list(start = startYear, end = .endYear),
-  ## the project's own library; module reqdPkgs are added by setupProject
+  ## the project's own library; module reqdPkgs are added by setupProject. GitHub packages are
+  ## pinned by commit, not by branch, so a run installs the same code whenever it is set up
   ## (the fire slot's packages come first: scfm's modules ask for PredictiveEcology/scfmutils, and the
   ## fork's commit, which has the fire multiplier, must be the one installed)
   packages = c(firePackages(.fire)                                                       # R/fire.R
                , "AllenLarocque/disturbanceTable@1c7e598250e005df4d21762e9a79dccfc18b04e6" # the disturbance table the chain shares
                , "AllenLarocque/integrationSchemas@ade0c04fc75f1fd20d6475f02e93b2a245fd1b68 (>= 0.3.0)" # inventory, THLB, constraints schemas
-               , "PredictiveEcology/SpaDES.core@development (>= 3.2.1.9053)"
-               , "PredictiveEcology/timberSupply@development (>= 0.0.0.9005)" # bcManagementUnit(); as harvestConstraints_BC needs
+               , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9053)" # development, 2026-11-27
+               , "PredictiveEcology/timberSupply@4659232d9ef63e1c8ef81885ab8a8be200686b21 (>= 0.0.0.9005)" # development, 2026-11-24; bcManagementUnit(), as harvestConstraints_BC needs
                , landrPackage(.fire)                                           # the SCANFI grid below (R/fire.R)
                , "terra", "sf", "data.table"
                , if (.planner == "ws3") "reticulate (>= 1.41)"),                 # py_require(), below

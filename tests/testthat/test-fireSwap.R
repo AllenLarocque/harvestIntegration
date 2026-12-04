@@ -183,7 +183,7 @@ test_that("only fireSense changes the vegetation and LandR pins, and it needs it
                      "PredictiveEcology/Biomass_core@ea4d586466a9cd92b9904cf9ca7e477885b5ce26")
     expect_identical(vegetationModule("Biomass_borealDataPrep", "b8e4540016f81d05c9d3abfefedeeb988d257de6", fire),
                      "PredictiveEcology/Biomass_borealDataPrep@b8e4540016f81d05c9d3abfefedeeb988d257de6")
-    expect_identical(landrPackage(fire), "PredictiveEcology/LandR@development (>= 1.2.0.9064)")
+    expect_identical(landrPackage(fire), "PredictiveEcology/LandR@af782cb9c13be7918c8d2822cef318ffd201d660 (>= 1.2.0.9064)")
     expect_silent(checkFireLibrary(fire, userDataDir = ""))
   }
   expect_identical(vegetationModule("Biomass_core", "ea4d586", "fireSense"),
