@@ -159,7 +159,11 @@ out <- SpaDES.project::setupProject(
                               useHarvestConstraints = TRUE, # the zone rules as native ws3 constraints
                               planPriority = 2.25,          # after the inventory (2)
                               harvestPriority = 2.5,        # before apply (3) and replant (3.5), before growth (5, 6)
-                              harvestAreaTarget = .harvestAreaTarget), # NA: even flow of volume
+                              harvestAreaTarget = .harvestAreaTarget, # NA: even flow of volume
+                              ## ws3's spatial allocation draws cells with Python's numpy.random, which
+                              ## set.seed() does not reach: seeded from (.seed, plan year) before each
+                              ## plan's allocation, so runs with the same .seed place the same cells
+                              pythonSeed = as.integer(.seed)),
     disturbanceApply_LandR = list(checkMassBalance = TRUE)    # massBalance_<year>.csv next to planned/applied
   ) |> utils::modifyList(fireParams(.fire)),  # the fire slot's parameters (R/fire.R); none for "none"
   ## objects; each may use the ones above it. The area, in longitude/latitude: the management unit from
@@ -208,7 +212,9 @@ checkPackageVersion("integrationSchemas", integrationSchemasVersion)  # R/launch
 ## version, so a run checks it at once, before the data preparation (checkWs3Version(); this starts
 ## Python, which py_require() must precede). Setup only (doRun FALSE) does not start Python.
 ## PYTHONHASHSEED fixes Python's string hashing (and so the iteration order of its sets) for the
-## session; it is read when Python starts. The random generators are seeded with .seed below.
+## session; it is read when Python starts. ws3's random generators are seeded by biomass_ws3Harvest
+## (its pythonSeed parameter, set to .seed above), from (.seed, plan year) before each plan's spatial
+## allocation.
 ## Settings ws3 does not honour stop here (checkPlannerSettings(), R/launcherSetup.R), as does a
 ## Python already started without the hash seed (checkPythonHashSeed()).
 if (out$.planner == "ws3") {
@@ -259,9 +265,7 @@ if (isTRUE(doRun)) {
   ## the THLB must come from the official THLB of every unit (R/checks.R)
   checkThlbReport(sim$thlbReport)
   set.seed(out$.seed)
-  ## ws3's spatial allocation draws its cells with Python's numpy.random, which set.seed() does not
-  ## reach: seed Python's random and numpy.random too
-  if (out$.planner == "ws3") reticulate::py_set_seed(out$.seed, disable_hash_randomization = FALSE)
+  ## (ws3's Python random generators: biomass_ws3Harvest's pythonSeed, in the parameters above)
   sim <- SpaDES.core::spades(sim)
   completeRunManifest(out$paths$outputPath)
   message(runFinishedMarker)
