@@ -145,3 +145,17 @@ test_that("global.R checks integrationSchemas after setupProject() against the v
   expect_gt(check, grep("setupProject\\(", lines)[1])
   expect_lt(check, grep("simInit2\\(", lines)[1])
 })
+
+test_that("every GitHub package global.R installs is pinned by commit, not by branch", {
+  source(testthat::test_path("helper-moduleList.R"), local = TRUE)
+  for (fire in c("none", "scfm", "fireSense")) for (planner in c("simple", "ws3")) {
+    pkgs <- globalPackageList(fire, planner)
+    gh <- grep("/", pkgs, value = TRUE)  # "owner/repo@ref (>= version)"; CRAN packages have no "/"
+    expect_gt(length(gh), 0)
+    expect_true(all(grepl("^[^/ ]+/[^@ ]+@[0-9a-f]{40}( |$)", gh)),
+                info = paste(fire, planner, paste(gh, collapse = ", ")))
+    expect_true(any(grepl("^PredictiveEcology/SpaDES.core@", gh)))
+    expect_true(any(grepl("^PredictiveEcology/timberSupply@", gh)))
+    expect_true(any(grepl("^PredictiveEcology/LandR@", gh)))
+  }
+})

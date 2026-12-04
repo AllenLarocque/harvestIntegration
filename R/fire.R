@@ -57,13 +57,15 @@ vegetationModule <- function(module, defaultCommit, fire) {
   paste0("PredictiveEcology/", module, "@", sha)
 }
 
-## LandR: the development branch; for fireSense its modsForFireSense branch, which the modsForFireSense
-## Biomass_borealDataPrep needs (makeAndCleanInitialCohortData(rasterToMatch)). Pinned by commit: that
-## branch (1.2.0.9068) is behind development (1.2.0.9069), so a version floor alone keeps development.
+## LandR, pinned by commit: a development commit (1.2.0.9066, 2026-11-27); for fireSense its
+## modsForFireSense branch, which the modsForFireSense Biomass_borealDataPrep needs
+## (makeAndCleanInitialCohortData(rasterToMatch)). That branch (1.2.0.9068) is behind development
+## (1.2.0.9069), so a version floor alone would keep development.
+landrCommit <- "af782cb9c13be7918c8d2822cef318ffd201d660"
 fireSenseLandRCommit <- "ff8b146e949d1087cc7949a3fb5732a11263c16e"
 landrPackage <- function(fire) {
   if (identical(fire, "fireSense")) paste0("PredictiveEcology/LandR@", fireSenseLandRCommit, " (>= 1.2.0.9067)")
-  else "PredictiveEcology/LandR@development (>= 1.2.0.9064)"
+  else paste0("PredictiveEcology/LandR@", landrCommit, " (>= 1.2.0.9064)")
 }
 
 ## The `.fire` values global.R accepts
