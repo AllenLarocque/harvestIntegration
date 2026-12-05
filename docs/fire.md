@@ -75,6 +75,27 @@ real names (`scfmSpread`, `fireSense_burn`), each with its real event, priority 
 regenerate_LandR with the project's parameters, and give identical cohorts and fire rows. A year
 without fire (an all-`NA` map for fireSense) changes nothing.
 
+## Climate (`.climate`)
+
+fireSense's ignition and spread respond to yearly climate (fire-season drought and temperature
+variables of the fits). `canClimateData` prepares a historical stack (observed, 1981–2024) and a
+projected one (CNRM-ESM2-1, SSP3-7.0, at its defaults), and `climateYear` picks one year of one of
+them for each simulation year (`climateYearsUsed.csv` in the output folder records the climate year
+and its source for every year).
+
+| `.climate` | Each simulation year's climate | Parameters added |
+|---|---|---|
+| `"projected"` (default) | its own year of the projection (2025 uses 2025). The projection ends in 2100: later years are drawn at random from all available years (climateYear's default) | none: runs are as before |
+| `"historical"` | an observed year drawn from the fit years 1986–2024 (`historicalClimateYears`, `R/fire.R`); the fire regime of the fitting period, the basis scfm is calibrated on | `climateYear`: `samplingRange = 1986:2024`, `yearSeed = .seed` |
+
+With `yearSeed`, the sequence of drawn years depends only on `.seed`, not on the run's other random
+numbers. `.climate` applies to `.fire = "fireSense"` only; with `"none"` or `"scfm"`, `"historical"`
+stops with an error.
+
+canClimateData's `projectedType = "hindcast"` is not used for this: in this project
+`fireSense_dataPrepFit` supplies `climateVariables`, and hindcast mode then resamples the projected
+stack, so the drawn years are projected ones (a test on 2025–2027 drew 2033, 2089 and 2076).
+
 ## Event order within a year
 
 | Priority | Event |
