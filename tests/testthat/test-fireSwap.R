@@ -218,6 +218,21 @@ test_that(".climate: 'projected' adds nothing; 'historical' samples observed fit
   expect_identical(checkClimate("projected", "scfm"), "projected")
 })
 
+test_that(".fireMultiplier: 1 adds nothing; another value sets scfmDataPrep's fireMultiplier (scfm only)", {
+  for (f in c("none", "scfm", "fireSense"))
+    expect_identical(fireParams(f, fireMultiplier = 1), fireParams(f), info = f)
+  expect_null(fireParams("scfm")$scfmDataPrep$fireMultiplier)
+  a <- fireParams("scfm", fireMultiplier = 1.5)
+  expect_identical(a$scfmDataPrep, list(targetN = 2000, fireMultiplier = 1.5))
+  expect_identical(a[names(a) != "scfmDataPrep"], fireParams("scfm")[names(a) != "scfmDataPrep"])
+  expect_error(checkFireMultiplier(1.5, "fireSense"), 'applies to .fire = "scfm" only', fixed = TRUE)
+  expect_error(checkFireMultiplier(1.5, "none"), 'applies to .fire = "scfm" only', fixed = TRUE)
+  expect_error(checkFireMultiplier(-1, "scfm"), "one finite number >= 0", fixed = TRUE)
+  expect_error(checkFireMultiplier(Inf, "scfm"), "one finite number >= 0", fixed = TRUE)
+  expect_error(checkFireMultiplier("1.5", "scfm"), "one finite number >= 0", fixed = TRUE)
+  expect_identical(checkFireMultiplier(1, "fireSense"), 1)
+})
+
 test_that("global.R's module lists: none and scfm as before; fireSense data prep before Biomass_borealDataPrep", {
   ## fixtures/moduleLists-none-scfm.txt: the lists before fireSense's data prep moved
   fx <- readLines(testthat::test_path("fixtures", "moduleLists-none-scfm.txt"))
