@@ -45,6 +45,10 @@ checkFireLibrary(.fire)  # fireSense: its own package library (R/fire.R)
 ## drawn from the fit years 1986-2024, seeded by .seed). fireSense only.
 if (!exists(".climate")) .climate <- "projected"
 checkClimate(.climate, .fire)
+## scfm's fire multiplier (R/fire.R): scales the burn rate estimated from the fire history (1.5 = half
+## as much again). 1 (default) changes nothing. scfm only.
+if (!exists(".fireMultiplier")) .fireMultiplier <- 1
+checkFireMultiplier(.fireMultiplier, .fire)
 startYear <- 2025      # the first simulated year; also ws3's period 0
 ws3PeriodLength <- 10L # years per ws3 planning period, and between its plans (ws3 planner only)
 launcherProjectLibrary()
@@ -79,6 +83,7 @@ out <- SpaDES.project::setupProject(
   .harvestAreaTarget = .harvestAreaTarget,
   .fire = .fire,
   .climate = .climate,
+  .fireMultiplier = .fireMultiplier,
   .rep = .rep,
   .seed = .seed,
   .overwrite = .overwrite,
@@ -172,7 +177,7 @@ out <- SpaDES.project::setupProject(
                               ## plan's allocation, so runs with the same .seed place the same cells
                               pythonSeed = as.integer(.seed)),
     disturbanceApply_LandR = list(checkMassBalance = TRUE)    # massBalance_<year>.csv next to planned/applied
-  ) |> utils::modifyList(fireParams(.fire, climate = .climate, seed = .seed)),  # the fire slot's parameters (R/fire.R); none for "none"
+  ) |> utils::modifyList(fireParams(.fire, climate = .climate, seed = .seed, fireMultiplier = .fireMultiplier)),  # the fire slot's parameters (R/fire.R); none for "none"
   ## objects; each may use the ones above it. The area, in longitude/latitude: the management unit from
   ## the BC Data Catalogue, downloaded once through prepInputs() (R/studyArea.R)
   .area = bcManagementUnitArea(.unit, destinationPath = paths$inputPath),
@@ -258,7 +263,7 @@ if (isTRUE(doRun)) {
   prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
                     ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".harvestAreaTarget",
-                    ".fire", ".climate", ".rep", ".seed")
+                    ".fire", ".climate", ".fireMultiplier", ".rep", ".seed")
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
                    settings = effectivePlannerSettings(stats::setNames(out[settingNames], sub("^\\.", "", settingNames)),
                                                        out$.planner))

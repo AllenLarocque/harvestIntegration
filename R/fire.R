@@ -159,13 +159,15 @@ firePackages <- function(fire) {
 ## The module parameters of the fire slot, to merge into global.R's (utils::modifyList()): the
 ## framework events at fireEventPriorities(), wildfire rows resetting years since disturbance,
 ## and the fire model's own settings. "none" adds nothing, so the run is as without the slot.
-fireParams <- function(fire, targetN = 2000, climate = "projected", seed = 1L) {
+fireParams <- function(fire, targetN = 2000, climate = "projected", seed = 1L, fireMultiplier = 1) {
   checkClimate(climate, fire)
+  checkFireMultiplier(fireMultiplier, fire)
   if (checkFire(fire) == "none") return(list())
   model <- switch(fire,
                   ## fire regime calibration sample size (scfm's default is 4000; 2000 as in the
                   ## WS3-FRESH project)
-                  scfm = list(scfmDataPrep = list(targetN = targetN)),
+                  scfm = list(scfmDataPrep = c(list(targetN = targetN),
+                                               if (fireMultiplier != 1) list(fireMultiplier = fireMultiplier))),
                   ## predict only: the fit modules read the newest ledger fits ("latest") and fit nothing
                   fireSense = list(
                     .globals = list(spreadFitFilename = "latest", ignitionFitFilename = "latest"),
@@ -173,6 +175,18 @@ fireParams <- function(fire, targetN = 2000, climate = "projected", seed = 1L) {
                     fireSense_ignitionFit = list(doFit = FALSE),
                     fireSense_spreadFit = list(doFit = FALSE)))
   c(fireFrameworkParams(fire), model, climateParams(climate, seed))
+}
+
+## scfm's fire multiplier (`.fireMultiplier` in global.R): scfmDataPrep's `fireMultiplier`, which
+## scales the burn rate estimated from the fire history in every fire regime polygon (split between
+## ignition, escape and fire size; scfmDataPrep's defaults), as cccandies' fireMultiplier does. The
+## default, 1, adds no parameter, so runs are as before. scfm only.
+checkFireMultiplier <- function(fireMultiplier, fire) {
+  if (length(fireMultiplier) != 1L || !is.numeric(fireMultiplier) || is.na(fireMultiplier) || fireMultiplier < 0)
+    stop(".fireMultiplier must be one number >= 0, got ", deparse(fireMultiplier), call. = FALSE)
+  if (fireMultiplier != 1 && !identical(fire, "scfm"))
+    stop('.fireMultiplier applies to .fire = "scfm" only (fireSense: see .climate)', call. = FALSE)
+  fireMultiplier
 }
 
 ## Climate of a fireSense run (`.climate` in global.R):
