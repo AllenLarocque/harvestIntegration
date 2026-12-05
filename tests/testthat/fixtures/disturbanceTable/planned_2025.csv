@@ -1,0 +1,5 @@
+year,pixelIndex,speciesCode,ageMin,ageMax,severity,severityBasis,type,source,stage,prescription
+2025,1,,,,1,biomass,clearcut,fixture,planned,
+2025,9,,,,1,biomass,clearcut,fixture,planned,
+2025,3,Pinu_con,,,1,biomass,clearcut,fixture,planned,
+2025,3,Pice_gla,,,1,biomass,clearcut,fixture,planned,

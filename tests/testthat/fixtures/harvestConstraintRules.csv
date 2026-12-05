@@ -1,0 +1,3 @@
+ruleID,zoneLayer,type,category,minAge,maxShare,belowAge,source
+protected:noHarvest,protected,noHarvest,protected,,,,fixture
+uwr:minAge,uwr,minAge,wildlife,120,,,fixture

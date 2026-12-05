@@ -1,0 +1,75 @@
+[submodule "modules/Biomass_speciesData"]
+	path = modules/Biomass_speciesData
+	url = https://github.com/PredictiveEcology/Biomass_speciesData
+[submodule "modules/localEcozones"]
+	path = modules/localEcozones
+	url = https://github.com/PredictiveEcology/localEcozones
+[submodule "modules/Biomass_borealDataPrep"]
+	path = modules/Biomass_borealDataPrep
+	url = https://github.com/PredictiveEcology/Biomass_borealDataPrep
+[submodule "modules/Biomass_speciesFactorial"]
+	path = modules/Biomass_speciesFactorial
+	url = https://github.com/PredictiveEcology/Biomass_speciesFactorial
+[submodule "modules/Biomass_speciesParameters"]
+	path = modules/Biomass_speciesParameters
+	url = https://github.com/PredictiveEcology/Biomass_speciesParameters
+[submodule "modules/Biomass_yieldTables"]
+	path = modules/Biomass_yieldTables
+	url = https://github.com/PredictiveEcology/Biomass_yieldTables
+[submodule "modules/Biomass_core"]
+	path = modules/Biomass_core
+	url = https://github.com/PredictiveEcology/Biomass_core
+[submodule "modules/simpleHarvestPlanning"]
+	path = modules/simpleHarvestPlanning
+	url = https://github.com/AllenLarocque/simpleHarvestPlanning
+[submodule "modules/disturbanceApply_LandR"]
+	path = modules/disturbanceApply_LandR
+	url = https://github.com/AllenLarocque/disturbanceApply_LandR
+[submodule "modules/regenerate_LandR"]
+	path = modules/regenerate_LandR
+	url = https://github.com/AllenLarocque/regenerate_LandR
+[submodule "modules/harvestConstraints_BC"]
+	path = modules/harvestConstraints_BC
+	url = https://github.com/AllenLarocque/harvestConstraints_BC
+[submodule "modules/standInventory_LandR"]
+	path = modules/standInventory_LandR
+	url = https://github.com/AllenLarocque/standInventory_LandR
+[submodule "modules/biomass_ws3Harvest"]
+	path = modules/biomass_ws3Harvest
+	url = https://github.com/AllenLarocque/biomass_ws3Harvest
+[submodule "modules/biomass_yieldTablesWS3"]
+	path = modules/biomass_yieldTablesWS3
+	url = https://github.com/AllenLarocque/biomass_yieldTablesWS3
+[submodule "modules/scfm"]
+	path = modules/scfm
+	url = https://github.com/AllenLarocque/scfm
+[submodule "modules/canClimateData"]
+	path = modules/canClimateData
+	url = https://github.com/PredictiveEcology/canClimateData
+[submodule "modules/climateYear"]
+	path = modules/climateYear
+	url = https://github.com/PredictiveEcology/climateYear
+[submodule "modules/fireSense_ELFs"]
+	path = modules/fireSense_ELFs
+	url = https://github.com/PredictiveEcology/fireSense_ELFs
+[submodule "modules/fireSense_dataPrepFit"]
+	path = modules/fireSense_dataPrepFit
+	url = https://github.com/PredictiveEcology/fireSense_dataPrepFit
+[submodule "modules/fireSense_ignitionFit"]
+	path = modules/fireSense_ignitionFit
+	url = https://github.com/PredictiveEcology/fireSense_ignitionFit
+[submodule "modules/fireSense_spreadFit"]
+	path = modules/fireSense_spreadFit
+	url = https://github.com/PredictiveEcology/fireSense_spreadFit
+[submodule "modules/fireSense_dataPrepPredict"]
+	path = modules/fireSense_dataPrepPredict
+	url = https://github.com/PredictiveEcology/fireSense_dataPrepPredict
+[submodule "modules/fireSense_ignitionPredict"]
+	path = modules/fireSense_ignitionPredict
+	url = https://github.com/PredictiveEcology/fireSense_ignitionPredict
+[submodule "modules/fireSense_spreadPredict"]
+	path = modules/fireSense_spreadPredict
+	url = https://github.com/PredictiveEcology/fireSense_spreadPredict
+[submodule "modules/fireSense_burn"]
+	path = modules/fireSense_burn
+	url = https://github.com/PredictiveEcology/fireSense_burn
