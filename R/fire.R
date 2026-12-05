@@ -159,7 +159,8 @@ firePackages <- function(fire) {
 ## The module parameters of the fire slot, to merge into global.R's (utils::modifyList()): the
 ## framework events at fireEventPriorities(), wildfire rows resetting years since disturbance,
 ## and the fire model's own settings. "none" adds nothing, so the run is as without the slot.
-fireParams <- function(fire, targetN = 2000) {
+fireParams <- function(fire, targetN = 2000, climate = "projected", seed = 1L) {
+  checkClimate(climate, fire)
   if (checkFire(fire) == "none") return(list())
   model <- switch(fire,
                   ## fire regime calibration sample size (scfm's default is 4000; 2000 as in the
@@ -171,7 +172,39 @@ fireParams <- function(fire, targetN = 2000) {
                     fireSense_dataPrepFit = list(doFit = FALSE),
                     fireSense_ignitionFit = list(doFit = FALSE),
                     fireSense_spreadFit = list(doFit = FALSE)))
-  c(fireFrameworkParams(fire), model)
+  c(fireFrameworkParams(fire), model, climateParams(climate, seed))
+}
+
+## Climate of a fireSense run (`.climate` in global.R):
+## - "projected" (default): each simulation year uses its own year of canClimateData's projection
+##   (CNRM-ESM2-1, SSP3-7.0 at canClimateData's defaults); no parameter is added, so runs are as before.
+## - "historical": each simulation year uses an observed year drawn from the fit years
+##   (`historicalClimateYears`), so the fire regime is that of the fitting period, the basis scfm is
+##   calibrated on. climateYear draws the years (its `samplingRange`) and takes them from the
+##   historical stack; its `yearSeed` (= .seed) fixes the sequence apart from the run's other random
+##   numbers, so runs with the same .seed draw the same years. climateYearsUsed.csv in the output
+##   folder records each year's climate year and source.
+## canClimateData's own `projectedType = "hindcast"` is not used: here fireSense_dataPrepFit supplies
+## `climateVariables`, and hindcast then resamples the projected stack (future years), not observed ones.
+climateOptions <- c("projected", "historical")
+## the fit years: fireSenseUtils::defaultFireYears() of the pinned fireSenseUtils (1986-2024), all within
+## the historical climate stack (1981-2024)
+historicalClimateYears <- 1986:2024
+
+checkClimate <- function(climate, fire) {
+  if (length(climate) != 1L || is.na(climate) || !climate %in% climateOptions)
+    stop(".climate must be one of ", paste0('"', climateOptions, '"', collapse = ", "), ", got ",
+         deparse(climate), call. = FALSE)
+  if (climate != "projected" && !identical(fire, "fireSense"))
+    stop('.climate = "', climate, '" applies to .fire = "fireSense" only (scfm and "none" use no climate)',
+         call. = FALSE)
+  climate
+}
+
+## climateYear's parameters for `climate` (none for "projected")
+climateParams <- function(climate, seed = 1L) {
+  if (climate == "projected") return(list())
+  list(climateYear = list(samplingRange = historicalClimateYears, yearSeed = as.integer(seed)))
 }
 
 ## The framework part of fireParams(), for either fire model ("scfm" or "fireSense", whether or not

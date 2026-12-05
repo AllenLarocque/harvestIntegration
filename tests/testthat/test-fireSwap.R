@@ -202,6 +202,22 @@ test_that("only fireSense changes the vegetation and LandR pins, and it needs it
   expect_identical(p$fireSense_ignitionFit$doFit, FALSE)
 })
 
+test_that(".climate: 'projected' adds nothing; 'historical' samples observed fit years, seeded by .seed", {
+  ## the default leaves every fire configuration as before
+  for (f in c("none", "scfm", "fireSense"))
+    expect_identical(fireParams(f, climate = "projected", seed = 7L), fireParams(f), info = f)
+  expect_null(fireParams("fireSense")$climateYear)
+  h <- fireParams("fireSense", climate = "historical", seed = 3L)
+  expect_identical(h[names(h) != "climateYear"], fireParams("fireSense"))
+  expect_identical(h$climateYear, list(samplingRange = 1986:2024, yearSeed = 3L))
+  expect_identical(historicalClimateYears, 1986:2024)
+  expect_error(checkClimate("hindcast", "fireSense"), ".climate must be one of")
+  expect_error(checkClimate(NA_character_, "fireSense"), ".climate must be one of")
+  expect_error(checkClimate("historical", "scfm"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
+  expect_error(fireParams("none", climate = "historical"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
+  expect_identical(checkClimate("projected", "scfm"), "projected")
+})
+
 test_that("global.R's module lists: none and scfm as before; fireSense data prep before Biomass_borealDataPrep", {
   ## fixtures/moduleLists-none-scfm.txt: the lists before fireSense's data prep moved
   fx <- readLines(testthat::test_path("fixtures", "moduleLists-none-scfm.txt"))
