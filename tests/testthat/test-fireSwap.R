@@ -227,8 +227,9 @@ test_that(".fireMultiplier: 1 adds nothing; another value sets scfmDataPrep's fi
   expect_identical(a[names(a) != "scfmDataPrep"], fireParams("scfm")[names(a) != "scfmDataPrep"])
   expect_error(checkFireMultiplier(1.5, "fireSense"), 'applies to .fire = "scfm" only', fixed = TRUE)
   expect_error(checkFireMultiplier(1.5, "none"), 'applies to .fire = "scfm" only', fixed = TRUE)
-  expect_error(checkFireMultiplier(-1, "scfm"), "one number >= 0", fixed = TRUE)
-  expect_error(checkFireMultiplier("1.5", "scfm"), "one number >= 0", fixed = TRUE)
+  expect_error(checkFireMultiplier(-1, "scfm"), "one finite number >= 0", fixed = TRUE)
+  expect_error(checkFireMultiplier(Inf, "scfm"), "one finite number >= 0", fixed = TRUE)
+  expect_error(checkFireMultiplier("1.5", "scfm"), "one finite number >= 0", fixed = TRUE)
   expect_identical(checkFireMultiplier(1, "fireSense"), 1)
 })
 

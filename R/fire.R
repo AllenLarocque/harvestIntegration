@@ -182,8 +182,8 @@ fireParams <- function(fire, targetN = 2000, climate = "projected", seed = 1L, f
 ## ignition, escape and fire size; scfmDataPrep's defaults), as cccandies' fireMultiplier does. The
 ## default, 1, adds no parameter, so runs are as before. scfm only.
 checkFireMultiplier <- function(fireMultiplier, fire) {
-  if (length(fireMultiplier) != 1L || !is.numeric(fireMultiplier) || is.na(fireMultiplier) || fireMultiplier < 0)
-    stop(".fireMultiplier must be one number >= 0, got ", deparse(fireMultiplier), call. = FALSE)
+  if (length(fireMultiplier) != 1L || !is.numeric(fireMultiplier) || !is.finite(fireMultiplier) || fireMultiplier < 0)
+    stop(".fireMultiplier must be one finite number >= 0, got ", deparse(fireMultiplier), call. = FALSE)
   if (fireMultiplier != 1 && !identical(fire, "scfm"))
     stop('.fireMultiplier applies to .fire = "scfm" only (fireSense: see .climate)', call. = FALSE)
   fireMultiplier
