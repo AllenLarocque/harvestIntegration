@@ -276,6 +276,9 @@ fireSenseClimateVariablesForFire <- function(extra = character(0),
   list(ignition = union(default$ignition, extra), spread = default$spread)
 }
 
+## `.fireSenseIgnitionClimate` as one manifest value: the names joined by ", ", "" for none
+ignitionClimateManifestValue <- function(extra) paste(as.character(extra), collapse = ", ")
+
 checkFireSenseIgnitionClimate <- function(extra, fire = "fireSense") {
   if (!is.null(extra) && (!is.character(extra) || anyNA(extra) || !all(nzchar(extra))))
     stop(".fireSenseIgnitionClimate must be climate variable names (e.g. \"Tmax_sm\"), got ",

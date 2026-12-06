@@ -246,6 +246,20 @@ test_that(".fireSenseIgnitionClimate: empty supplies nothing; names are added to
   expect_error(checkFireSenseIgnitionClimate(""), "must be climate variable names")
   expect_error(checkFireSenseIgnitionClimate("Tmax_sm", "scfm"), 'applies to .fire = "fireSense" only', fixed = TRUE)
   expect_silent(checkFireSenseIgnitionClimate(character(0), "scfm"))
+  ## one manifest value whatever the length
+  expect_identical(ignitionClimateManifestValue(character(0)), "")
+  expect_identical(ignitionClimateManifestValue(NULL), "")
+  expect_identical(ignitionClimateManifestValue("Tmax_sm"), "Tmax_sm")
+  expect_identical(ignitionClimateManifestValue(c("Tmax_sm", "PPT_sm")), "Tmax_sm, PPT_sm")
+})
+
+test_that("the run manifest takes every .fireSenseIgnitionClimate value", {
+  source(testthat::test_path("..", "..", "R", "checks.R"), local = TRUE)
+  for (v in list(character(0), "Tmax_sm", c("Tmax_sm", "PPT_sm"))) {
+    d <- tempfile("manifest_")
+    expect_silent(writeManifestFields(d, list(status = "running", startYear = "2025", endYear = "2027", fireSenseIgnitionClimate = ignitionClimateManifestValue(v))))
+    expect_identical(readRunManifest(d)$fireSenseIgnitionClimate, ignitionClimateManifestValue(v))
+  }
 })
 
 test_that("global.R's module lists: none and scfm as before; fireSense data prep before Biomass_borealDataPrep", {

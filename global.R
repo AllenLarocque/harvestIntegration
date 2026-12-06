@@ -269,9 +269,11 @@ if (isTRUE(doRun)) {
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
                     ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".harvestAreaTarget",
                     ".fire", ".climate", ".fireMultiplier", ".fireSenseIgnitionClimate", ".rep", ".seed")
+  runSettings <- stats::setNames(out[settingNames], sub("^\\.", "", settingNames))
+  ## the manifest holds one value per setting: the extra ignition variables as one string ("" = none)
+  runSettings$fireSenseIgnitionClimate <- ignitionClimateManifestValue(runSettings$fireSenseIgnitionClimate)
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
-                   settings = effectivePlannerSettings(stats::setNames(out[settingNames], sub("^\\.", "", settingNames)),
-                                                       out$.planner))
+                   settings = effectivePlannerSettings(runSettings, out$.planner))
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache
   ## draw no random numbers and the same inits computed afresh may, so a seed set earlier would make
   ## a run depend on what was cached. The same settings and seed give the same simulation years.
