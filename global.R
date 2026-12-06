@@ -144,7 +144,11 @@ out <- SpaDES.project::setupProject(
                , landrPackage(.fire)                                           # the SCANFI grid below (R/fire.R)
                , "terra", "sf", "data.table"
                , if (.planner == "ws3") "reticulate (>= 1.41)"),                 # py_require(), below
-  options = list(reproducible.shapefileRead = "terra::vect"),
+  ## spades.recoveryMode off: SpaDES.core's default (1) copies each event's file-backed rasters into
+  ## scratch/<unit>/._rmo before the event, for restartSpades(), and does not remove the copies: a
+  ## 200-year fireSense run on TSA 40 left 701 GB and filled the disk. Runs here are not restarted,
+  ## and results do not depend on it (docs/fireSense-integration-issues.md, entry 9)
+  options = list(reproducible.shapefileRead = "terra::vect", spades.recoveryMode = FALSE),
   params = list(
     .globals = c(list(.studyAreaName = .unit, .plots = NA,
                       .useCache = c(".inputObjects", "init")),

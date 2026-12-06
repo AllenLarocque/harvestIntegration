@@ -160,3 +160,19 @@ stated otherwise:
 - **Upstream.** fireSense_dataPrepFit could add the features of the reused ignition and escape fits
   to `climateVariablesForFire$ignition` (and their layers to `climateVariables`), as it does for the
   spread fits, so that every stored fit can predict.
+
+## 9. Recovery copies fill the disk on long runs
+
+- **Symptom.** A 200-year TSA 40 run of the TSA 40 matrix stopped in 2050 with `could not copy
+  inputs/rstLCC2020_TSA40.tif to scratch/TSA40/._rmo/rmo…/fireSense_dataPrepPredict_ageNonForest_…:
+  write error during file append`: the 2 TB disk was full.
+- **Cause.** SpaDES.core's `spades.recoveryMode` (default 1) copies the file-backed objects of each
+  event into `scratch/<unit>/._rmo/rmo<id>/<module>_<event>_<time>/` before the event, so that
+  `restartSpades()` can restart from it. The copies of finished events are not removed. fireSense's
+  data preparation has several file-backed rasters per yearly event: the 200-year simple planner,
+  historical climate run left 1,300 event folders, 701 GB. Runs without fireSense leave much less
+  (25 GB for two 200-year runs), and short runs do not notice.
+- **What we did.** `spades.recoveryMode = FALSE` in `setupProject(options = )` (global.R). Results do
+  not depend on it; only `restartSpades()` after a crash is lost. Deleted the `._rmo` folders.
+- **Upstream.** SpaDES.core could keep only the copies of the last `recoveryMode` events (and remove
+  older ones), or skip file-backed rasters whose files the event does not change.
