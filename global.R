@@ -49,6 +49,10 @@ checkClimate(.climate, .fire)
 ## as much again). 1 (default) changes nothing. scfm only.
 if (!exists(".fireMultiplier")) .fireMultiplier <- 1
 checkFireMultiplier(.fireMultiplier, .fire)
+## fireSense: climate variables added to the ignition covariates (R/fire.R), e.g. "Tmax_sm" on TSA 40,
+## whose zone 9.1.1 ignition fit uses it. Empty (default): fireSense's own list, as before.
+if (!exists(".fireSenseIgnitionClimate")) .fireSenseIgnitionClimate <- character(0)
+checkFireSenseIgnitionClimate(.fireSenseIgnitionClimate, .fire)
 startYear <- 2025      # the first simulated year; also ws3's period 0
 ws3PeriodLength <- 10L # years per ws3 planning period, and between its plans (ws3 planner only)
 launcherProjectLibrary()
@@ -84,6 +88,7 @@ out <- SpaDES.project::setupProject(
   .fire = .fire,
   .climate = .climate,
   .fireMultiplier = .fireMultiplier,
+  .fireSenseIgnitionClimate = .fireSenseIgnitionClimate,
   .rep = .rep,
   .seed = .seed,
   .overwrite = .overwrite,
@@ -263,10 +268,12 @@ if (isTRUE(doRun)) {
   prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
                     ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".harvestAreaTarget",
-                    ".fire", ".climate", ".fireMultiplier", ".rep", ".seed")
+                    ".fire", ".climate", ".fireMultiplier", ".fireSenseIgnitionClimate", ".rep", ".seed")
+  runSettings <- stats::setNames(out[settingNames], sub("^\\.", "", settingNames))
+  ## the manifest holds one value per setting: the extra ignition variables as one string ("" = none)
+  runSettings$fireSenseIgnitionClimate <- ignitionClimateManifestValue(runSettings$fireSenseIgnitionClimate)
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
-                   settings = effectivePlannerSettings(stats::setNames(out[settingNames], sub("^\\.", "", settingNames)),
-                                                       out$.planner))
+                   settings = effectivePlannerSettings(runSettings, out$.planner))
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache
   ## draw no random numbers and the same inits computed afresh may, so a seed set earlier would make
   ## a run depend on what was cached. The same settings and seed give the same simulation years.

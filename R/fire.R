@@ -249,12 +249,43 @@ fireSetup <- function(out) {
     ## replacement is skipped and ecoregion groups such as "3_240" remain (docs/fire.md)
     options(LandR.assertions = FALSE)
     out$studyArea_fireSense <- terra::vect(out$studyArea)
+    ## extra ignition climate variables (`.fireSenseIgnitionClimate`; none: fireSense's default)
+    cvff <- fireSenseClimateVariablesForFire(out$.fireSenseIgnitionClimate)
+    if (!is.null(cvff)) out$climateVariablesForFire <- cvff
     ## the species of the spread fit (docs/fireSense-integration-issues.md)
     out$sppEquiv <- reproducible::Cache(fireSenseSppEquiv, studyArea = out$studyArea,
                                         destinationPath = out$paths$inputPath,
                                         omitArgs = "destinationPath")
   }
   out
+}
+
+## fireSense: climate variables added to the ignition and escape covariates (`.fireSenseIgnitionClimate` in
+## global.R). fireSense_dataPrepFit builds the ignition variables from fireSenseUtils'
+## defaultClimateVariablesForFire$ignition (CMD, cumMDC, CMD_sm, CMD_sp) plus the variables of the zones'
+## spread fits, not of their stored ignition fits. A stored ignition fit made in a run where another
+## variable was among them cannot predict, and fireSense_ignitionPredict stops (TSA 40: zone 9.1.1's fit
+## uses Tmax_sm; docs/fireSense-integration-issues.md, entry 8). With `extra`, `climateVariablesForFire`
+## is supplied as that default with `extra` added to `ignition`, spread unchanged ("auto"). Empty
+## (default): NULL, nothing is supplied and fireSense builds its own, as before. Needs fireSenseUtils
+## (the fireSense library), so it is called in fireSetup(), after setupProject().
+fireSenseClimateVariablesForFire <- function(extra = character(0),
+                                             default = fireSenseUtils::defaultClimateVariablesForFire) {
+  checkFireSenseIgnitionClimate(extra)
+  if (!length(extra)) return(NULL)
+  list(ignition = union(default$ignition, extra), spread = default$spread)
+}
+
+## `.fireSenseIgnitionClimate` as one manifest value: the names joined by ", ", "" for none
+ignitionClimateManifestValue <- function(extra) paste(as.character(extra), collapse = ", ")
+
+checkFireSenseIgnitionClimate <- function(extra, fire = "fireSense") {
+  if (!is.null(extra) && (!is.character(extra) || anyNA(extra) || !all(nzchar(extra))))
+    stop(".fireSenseIgnitionClimate must be climate variable names (e.g. \"Tmax_sm\"), got ",
+         deparse(extra), call. = FALSE)
+  if (length(extra) && !identical(fire, "fireSense"))
+    stop(".fireSenseIgnitionClimate applies to .fire = \"fireSense\" only", call. = FALSE)
+  invisible(extra)
 }
 
 ## fireSense: the species table (`sppEquiv`) of a fireSense run. fireSense_dataPrepFit's init replaces

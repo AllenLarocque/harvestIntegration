@@ -141,3 +141,22 @@ stated otherwise:
 - **Upstream.** setupProject could stop (or restart the session) when a package it had to
   update is already loaded, instead of continuing with the old version.
 
+## 8. A zone's stored ignition fit uses a climate variable that is not built
+
+- **Symptom.** On TSA 40 (zones 12.3, 14.1, 4.3, 9.1.1, 9.2.1), the first prediction stops:
+  `fireSense_ignitionPredict: the stored ignition fit of ELF 9.1.1 cannot predict these covariates: it
+  uses features absent from the current covariates (Tmaxsm)`. TSA 11 (zones 14.2 to 14.4) is not
+  affected.
+- **Cause.** fireSense_dataPrepFit builds the ignition climate variables from
+  `fireSenseUtils::defaultClimateVariablesForFire$ignition` (CMD, cumMDC, CMD_sm, CMD_sp) plus the
+  variables of the zones' spread fits (`addFitClimateVariablesForFire(…, spreadFitClimateVariables(…))`,
+  fireSense_dataPrepFit.R, around line 742). The variables of the stored *ignition* fits are not added.
+  Zone 9.1.1's ignition fit was made in a run where Tmax_sm was among the ignition variables; none of
+  the five zones' current spread fits uses Tmax_sm, so it is not built.
+- **What we did.** `.fireSenseIgnitionClimate = "Tmax_sm"` (harvestIntegration): `fireSetup()` supplies
+  `climateVariablesForFire` as fireSense's default with Tmax_sm added to `ignition` (spread stays
+  `"auto"`). The Tmax_sm layers were already prepared (a spread candidate). TSA 40, simple planner,
+  historical climate, 2025–2027 then runs: all five zones predict, checks pass.
+- **Upstream.** fireSense_dataPrepFit could add the features of the reused ignition and escape fits
+  to `climateVariablesForFire$ignition` (and their layers to `climateVariables`), as it does for the
+  spread fits, so that every stored fit can predict.
