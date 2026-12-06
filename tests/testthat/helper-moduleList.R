@@ -62,3 +62,21 @@ globalPackageList <- function(fire, planner) {
   }
   stop("no setupProject(packages = ) in global.R")
 }
+
+## The `options` argument of global.R's setupProject() call, evaluated
+globalSetupOptions <- function() {
+  root <- testthat::test_path("..", "..")
+  findOptions <- function(e) {
+    if (!is.call(e)) return(NULL)
+    if (!is.null(names(e)) && "options" %in% names(e) &&
+        identical(deparse(e[[1]]), "SpaDES.project::setupProject"))
+      return(e[["options"]])
+    for (a in as.list(e)[-1]) { m <- findOptions(a); if (!is.null(m)) return(m) }
+    NULL
+  }
+  for (e in parse(file.path(root, "global.R"), keep.source = FALSE)) {
+    m <- findOptions(e)
+    if (!is.null(m)) return(eval(m, new.env(parent = baseenv())))
+  }
+  stop("no setupProject(options = ) in global.R")
+}

@@ -159,3 +159,9 @@ test_that("every GitHub package global.R installs is pinned by commit, not by br
     expect_true(any(grepl("^PredictiveEcology/LandR@", gh)))
   }
 })
+
+test_that("runs keep no recovery copies (spades.recoveryMode off)", {
+  o <- globalSetupOptions()
+  expect_identical(o$spades.recoveryMode, FALSE)
+  expect_identical(o$reproducible.shapefileRead, "terra::vect")
+})
