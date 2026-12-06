@@ -233,6 +233,21 @@ test_that(".fireMultiplier: 1 adds nothing; another value sets scfmDataPrep's fi
   expect_identical(checkFireMultiplier(1, "fireSense"), 1)
 })
 
+test_that(".fireSenseIgnitionClimate: empty supplies nothing; names are added to fireSense's ignition list", {
+  def <- list(ignition = c("CMD", "cumMDC", "CMD_sm", "CMD_sp"), spread = "auto")
+  expect_null(fireSenseClimateVariablesForFire(character(0), default = def))
+  expect_null(fireSenseClimateVariablesForFire(NULL, default = def))
+  expect_identical(fireSenseClimateVariablesForFire("Tmax_sm", default = def),
+                   list(ignition = c("CMD", "cumMDC", "CMD_sm", "CMD_sp", "Tmax_sm"), spread = "auto"))
+  ## a name already in the list is not repeated
+  expect_identical(fireSenseClimateVariablesForFire(c("CMD", "Tmax_sm"), default = def)$ignition,
+                   c("CMD", "cumMDC", "CMD_sm", "CMD_sp", "Tmax_sm"))
+  expect_error(checkFireSenseIgnitionClimate(1), "must be climate variable names")
+  expect_error(checkFireSenseIgnitionClimate(""), "must be climate variable names")
+  expect_error(checkFireSenseIgnitionClimate("Tmax_sm", "scfm"), 'applies to .fire = "fireSense" only', fixed = TRUE)
+  expect_silent(checkFireSenseIgnitionClimate(character(0), "scfm"))
+})
+
 test_that("global.R's module lists: none and scfm as before; fireSense data prep before Biomass_borealDataPrep", {
   ## fixtures/moduleLists-none-scfm.txt: the lists before fireSense's data prep moved
   fx <- readLines(testthat::test_path("fixtures", "moduleLists-none-scfm.txt"))
