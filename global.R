@@ -124,9 +124,9 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
-              , "AllenLarocque/harvestConstraints_BC@801e4db5997a9296c2986e540e5d6ae36d28c6bf"    # THLB and harvest-constraint zones and rules
+              , "AllenLarocque/harvestConstraints_BC@17df98f70d217d14e571150638b0d9a7c1632f3a"    # THLB and harvest-constraint zones and rules
               , vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", .fire) # growth; fireSense: modsForFireSense
-              , "AllenLarocque/standInventory_LandR@3a62dd5ee3bb7a33ea919231b05fabe46e094313"     # stand inventory, each year before the harvest
+              , "AllenLarocque/standInventory_LandR@c73f7dead69da732c2e81e6b2cf784c3e551a81d"     # stand inventory, each year before the harvest
               , "AllenLarocque/disturbanceApply_LandR@f8c4c12f83d77f5d5b1761c3d6c5a1e790cdc883"   # apply: removes the planned biomass (and burned cohorts)
               , "AllenLarocque/regenerate_LandR@3784e134adb106e3ec1ff14dee6cc0906c295287"         # replant: regenPrescriptions (and post-fire regeneration)
               , plannerModules(.planner)                                                          # plan (R/launcherSetup.R)
@@ -138,7 +138,7 @@ out <- SpaDES.project::setupProject(
   ## fork's commit, which has the fire multiplier, must be the one installed)
   packages = c(firePackages(.fire)                                                       # R/fire.R
                , "AllenLarocque/disturbanceTable@1c7e598250e005df4d21762e9a79dccfc18b04e6" # the disturbance table the chain shares
-               , "AllenLarocque/integrationSchemas@ade0c04fc75f1fd20d6475f02e93b2a245fd1b68 (>= 0.3.0)" # inventory, THLB, constraints schemas
+               , "AllenLarocque/integrationSchemas@bae4783faeea98661b6e121f15d5a71e910a0be8 (>= 0.4.1)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9053)" # development, 2026-11-27
                , "PredictiveEcology/timberSupply@4659232d9ef63e1c8ef81885ab8a8be200686b21 (>= 0.0.0.9005)" # development, 2026-11-24; bcManagementUnit(), as harvestConstraints_BC needs
                , landrPackage(.fire)                                           # the SCANFI grid below (R/fire.R)
@@ -172,6 +172,8 @@ out <- SpaDES.project::setupProject(
     biomass_yieldTablesWS3 = list(.useCache = FALSE),
     biomass_ws3Harvest = list(.useCache = FALSE,
                               ws3BaseYear = as.integer(startYear), # ws3's period 0
+                              curveSource = "yieldCurves",         # development types from standInventory$curveID, curves from the shared yieldCurves table
+                              missingCurveAction = "fallback",    # a stand without a curve gets a recorded fallback (missingCurves_year<YYYY>.csv)
                               writeDisturbanceTable = TRUE, # each year's slice of the plan becomes planned rows
                               applyHarvest = FALSE,         # disturbanceApply_LandR applies them
                               harvestPrescription = .prescription,

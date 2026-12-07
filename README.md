@@ -134,6 +134,8 @@ its exit status alone.
 
 ### The ws3 planner
 
+ws3 takes its stands' development types from `standInventory$curveID` and their curves from the shared `yieldCurves` table (`curveSource = "yieldCurves"`); a stand without a curve gets a recorded fallback (`missingCurveAction = "fallback"`), listed in `missingCurves_year<YYYY>.csv`.
+
 With `.planner <- "ws3"`, `global.R` replaces `simpleHarvestPlanning` by `biomass_yieldTablesWS3`
 and `biomass_ws3Harvest` (both pinned; submodules in `modules/`), and declares the Python
 requirement `reticulate::py_require(c("ws3==1.0.5", "pulp"))` before Python starts (the version
@@ -239,7 +241,7 @@ counts harvested area in its zone, and ages it). A pixel cleared in year y is ag
 y' - y in a later year y' while it has no cohorts, so it stops being young once the years since its
 clearcut reach `belowAge`; once it is back in the inventory (regenerated), its inventory age counts.
 Other pixels take their inventory age. When the inventory has the `yearsSinceDisturbance` column
-(integrationSchemas 0.3.0, filled by `standInventory_LandR` from the applied disturbances), an
+(integrationSchemas 0.4.1, filled by `standInventory_LandR` from the applied disturbances), an
 inventory pixel's clock is the shorter one, `min(age, yearsSinceDisturbance)`, with an NA
 `yearsSinceDisturbance` (no stand-replacing disturbance recorded in the run) taking the age, and an
 NA age (no biomass) taking `yearsSinceDisturbance` (both NA: young, as before): LandR
