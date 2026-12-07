@@ -134,7 +134,9 @@ its exit status alone.
 
 ### The ws3 planner
 
-ws3 takes its stands' development types from `standInventory$curveID` and their curves from the shared `yieldCurves` table (`curveSource = "yieldCurves"`); a stand without a curve gets a recorded fallback (`missingCurveAction = "fallback"`), listed in `missingCurves_year<YYYY>.csv`.
+ws3 takes its stands' development types from `standInventory$curveID` and their curves from the shared `yieldCurves` table (`curveSource = "yieldCurves"`); a stand without a curve gets a recorded fallback (`missingCurveAction = "fallback"`), listed in `missingCurves_year<YYYY>.csv`. `scripts/check-run.R` summarises those reports per year and reports "missing-curve fallbacks (stands; ha)", 0 when there are none.
+
+`global.R` sets `classifyStands = TRUE` for `standInventory_LandR` (whose default, since 0.3.0, leaves `stratum` and `curveID` NA), and the site-quality bins once, `siteQualityBins <- c(0.33, 0.67)`, for both `standInventory_LandR` and `biomass_yieldTablesWS3`, so a stand's curveID names a curve built with the same bins. `biomass_ws3Harvest` uses `c(0.33, 0.67)` internally on its legacy path (`curveSource = "ws3YieldCurves"`): the three must agree. A test (`tests/testthat/test-launcherSetup.R`) checks that every module in `modules/` that pins `integrationSchemas` pins the commit `global.R` pins.
 
 With `.planner <- "ws3"`, `global.R` replaces `simpleHarvestPlanning` by `biomass_yieldTablesWS3`
 and `biomass_ws3Harvest` (both pinned; submodules in `modules/`), and declares the Python
@@ -758,7 +760,7 @@ Rscript --no-init-file scripts/check-run.R outputs/tsa11-simple-2035/TSA11/clear
 ```
 
 `scripts/check-run.R` runs the standard checks of `R/checks.R` on one run folder of any unit and
-planner.
+planner, including the ws3 planner's missing-curve fallbacks.
 
 Kamloops' LandR species are `Pseu_men`, `Abie_las`, `Pinu_con`, `Thuj_pli`, `Pice_eng_gla`,
 `Pice_eng`, `Popu_tre`, `Tsug_het` and `Betu_pap` (by leading-species pixels in 2025; 338 427
