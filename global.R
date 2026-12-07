@@ -6,7 +6,8 @@
 ## shared THLB and harvest constraints (harvestConstraints_BC, built once at init). The planner is
 ## set by `.planner`: "simple" (simpleHarvestPlanning, a Hanzlik cut each year) or "ws3"
 ## (biomass_ws3Harvest: the ws3 optimiser, in Python through reticulate, plans every 10 years from
-## the yield curves of biomass_yieldTablesWS3; each year's slice of the plan becomes planned rows).
+## the yield curves of biomass_yieldTablesWS3, or of yieldCurves_FEMIC with `.yieldSource = "femic"`;
+## each year's slice of the plan becomes planned rows).
 ##
 ## Run from this folder: Rscript global.R. Set `doRun <- FALSE` first to stop after setupProject().
 ## The first run in a new project installs the packages and may then ask for a fresh R session
@@ -33,6 +34,14 @@ source("R/fire.R")
 ## parameters and outputs below depend on it, and not all of setupProject()'s arguments see the dots.
 if (!exists(".planner")) .planner <- "simple"
 checkPlanner(.planner)
+## The ws3 planner's yield curves (R/launcherSetup.R, plannerModules()): "landr" (default:
+## biomass_yieldTablesWS3, LandR's curves by species, site quality and ecoregion, with LandR's stand
+## classes) or "femic" (yieldCurves_FEMIC: the BC planners' FEMIC curves of the unit, VDYP7 natural
+## stands, with FEMIC's analysis units as stand classes; ws3 planner and units listed in its
+## data/femicUnits.csv only). Set here, as .planner is; recorded in the run manifest, not in the
+## output folder name.
+if (!exists(".yieldSource")) .yieldSource <- "landr"
+checkYieldSource(.yieldSource, .planner)
 ## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the newest
 ## fits in the fireSense ledgers; needs its own package library and other vegetation pins, docs/fire.md). Burned cells become applied wildfire rows
 ## and lose their cohorts (disturbanceApply_LandR), then regenerate by LandR's serotiny and
@@ -129,12 +138,12 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
-              , "AllenLarocque/harvestConstraints_BC@7a1e4fd0ebcd36e286d75cb73e4147733f40de4f"    # THLB and harvest-constraint zones and rules
+              , "AllenLarocque/harvestConstraints_BC@76fe3b50c3c9a7d8bd8d916ba7ab0a8d48616f0e"    # THLB and harvest-constraint zones and rules
               , vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", .fire) # growth; fireSense: modsForFireSense
-              , "AllenLarocque/standInventory_LandR@ad2a0f0e6effc206ed04bdeb492afa9422f6947c"     # stand inventory, each year before the harvest
+              , "AllenLarocque/standInventory_LandR@c2ec3ca88b786921a2e8785b003a4718e9d37132"     # stand inventory, each year before the harvest
               , "AllenLarocque/disturbanceApply_LandR@f8c4c12f83d77f5d5b1761c3d6c5a1e790cdc883"   # apply: removes the planned biomass (and burned cohorts)
               , "AllenLarocque/regenerate_LandR@3784e134adb106e3ec1ff14dee6cc0906c295287"         # replant: regenPrescriptions (and post-fire regeneration)
-              , plannerModules(.planner)                                                          # plan (R/launcherSetup.R)
+              , plannerModules(.planner, .yieldSource)                                            # plan and its curves (R/launcherSetup.R)
               , fireModules(.fire)),                                                              # fire (R/fire.R)
   times = list(start = startYear, end = .endYear),
   ## the project's own library; module reqdPkgs are added by setupProject. GitHub packages are
@@ -143,7 +152,7 @@ out <- SpaDES.project::setupProject(
   ## fork's commit, which has the fire multiplier, must be the one installed)
   packages = c(firePackages(.fire)                                                       # R/fire.R
                , "AllenLarocque/disturbanceTable@1c7e598250e005df4d21762e9a79dccfc18b04e6" # the disturbance table the chain shares
-               , "AllenLarocque/integrationSchemas@01338509071db53fe0e07d57b9ca8772f06f9ada (>= 0.4.2)" # inventory, THLB, constraints schemas
+               , "AllenLarocque/integrationSchemas@10e542c34c326820d4dd20d374f117730c82744a (>= 0.5.0)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9053)" # development, 2026-11-27
                , "PredictiveEcology/timberSupply@4659232d9ef63e1c8ef81885ab8a8be200686b21 (>= 0.0.0.9005)" # development, 2026-11-24; bcManagementUnit(), as harvestConstraints_BC needs
                , landrPackage(.fire)                                           # the SCANFI grid below (R/fire.R)
@@ -166,7 +175,8 @@ out <- SpaDES.project::setupProject(
     harvestConstraints_BC = list(thlbAge = .thlbAge, thlbMethod = .thlbMethod,
                                  includeDeferrals = .includeDeferrals),
     ## stratum and curveID in the stand inventory (the module's default since 0.3.0 leaves them NA);
-    ## biomass_ws3Harvest's curveSource = "yieldCurves" reads curveID
+    ## biomass_ws3Harvest's curveSource = "yieldCurves" reads curveID. With .yieldSource "femic", the
+    ## standClassifier of yieldCurves_FEMIC classifies them (FEMIC analysis units; siteQualityBins unused)
     standInventory_LandR = list(classifyStands = TRUE, siteQualityBins = siteQualityBins),
     simpleHarvestPlanning = list(hanzlik = TRUE, harvestType = .harvestType, rotationAge = .rotationAge,
                                  harvestPriority = 2.5,        # before apply (3) and replant (3.5), before growth (5, 6)
@@ -178,6 +188,11 @@ out <- SpaDES.project::setupProject(
     ## not cached: they leave state a cached event cannot restore (the ws3 model, a Python object
     ## biomass_ws3Harvest builds at its first plan; the yield-curve lookup tables loaded into the session)
     biomass_yieldTablesWS3 = list(.useCache = FALSE, siteQualityBins = siteQualityBins),
+    ## .yieldSource "femic": the unit's FEMIC curves (TSA40 -> "40"), VDYP7 natural-stand curves for all
+    ## stands; with its curveFallbacks for strata FEMIC has no curve for
+    ## not cached: its init returns functions (the stand classifier, the fallbacks) that must not come
+    ## back from a cache; the slow VRI site layers have their own Cache() inside the module
+    yieldCurves_FEMIC = list(.useCache = FALSE, femicUnit = femicUnitOf(.unit), curveSet = "unmanaged"),
     biomass_ws3Harvest = list(.useCache = FALSE,
                               ws3BaseYear = as.integer(startYear), # ws3's period 0
                               curveSource = "yieldCurves",         # development types from standInventory$curveID, curves from the shared yieldCurves table
@@ -235,6 +250,10 @@ out <- SpaDES.project::setupProject(
 ## parameters of the modules in this run only (the other planner's are dropped)
 out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules))]
 
+## .yieldSource "femic": the unit must be one yieldCurves_FEMIC has curves for (its data/femicUnits.csv,
+## in the module folder setupProject() has checked out; the module path can hold several folders)
+checkYieldSource(.yieldSource, out$.planner, out$.unit, modulePath = out$paths$modulePath)
+
 ## the integrationSchemas the pin above installs; a module pinning an older commit can downgrade it
 checkPackageVersion("integrationSchemas", integrationSchemasVersion)  # R/launcherSetup.R
 
@@ -266,11 +285,14 @@ if (out$.planner == "ws3") {
 ## (its yearly build, priority 2, runs before the planning, 2.25 for ws3, and the harvest, 2.5, either
 ## way). Only the modules of the run are kept, so one order serves both planners. fireSense's data
 ## preparation inits before Biomass_borealDataPrep (fireSenseDataPrepModules, R/fire.R); in the other
-## settings these modules are absent, so their order is as before.
+## settings these modules are absent, so their order is as before. yieldCurves_FEMIC (.yieldSource
+## "femic") inits after Biomass_core (it reads pixelGroupMap and checks cohortData's species) and before
+## standInventory_LandR, which uses the standClassifier it creates; absent with "landr".
 initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData", fireSenseDataPrepModules,
                "Biomass_borealDataPrep",
                "Biomass_speciesParameters", "Biomass_core", "Biomass_yieldTables", "harvestConstraints_BC",
-               "standInventory_LandR", "simpleHarvestPlanning", "biomass_yieldTablesWS3", "biomass_ws3Harvest",
+               "yieldCurves_FEMIC", "standInventory_LandR", "simpleHarvestPlanning", "biomass_yieldTablesWS3",
+               "biomass_ws3Harvest",
                "disturbanceApply_LandR", "regenerate_LandR", fireInitOrder)
 out$loadOrder <- union(intersect(initOrder, unlist(out$modules)), unlist(out$modules))
 
@@ -286,6 +308,8 @@ if (isTRUE(doRun)) {
   runSettings <- stats::setNames(out[settingNames], sub("^\\.", "", settingNames))
   ## the manifest holds one value per setting: the extra ignition variables as one string ("" = none)
   runSettings$fireSenseIgnitionClimate <- ignitionClimateManifestValue(runSettings$fireSenseIgnitionClimate)
+  ## set before setupProject(), as .planner's module list is; NA for the simple planner (no curves)
+  runSettings$yieldSource <- manifestYieldSource(.yieldSource, out$.planner)
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
                    settings = effectivePlannerSettings(runSettings, out$.planner))
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache
