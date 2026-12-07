@@ -146,6 +146,26 @@ test_that("global.R checks integrationSchemas after setupProject() against the v
   expect_lt(check, grep("simInit2\\(", lines)[1])
 })
 
+test_that("every module in modules/ that pins integrationSchemas pins global.R's commit and version", {
+  ## a module pinning another commit makes setupProject() install that one (a failed run in plan 1,
+  ## task 6); this finds it before a run does
+  root <- testthat::test_path("..", "..")
+  pinRe <- "AllenLarocque/integrationSchemas@([0-9a-f]{40})( \\(>= [0-9.]+\\))?"
+  pinOf <- function(lines) unique(regmatches(lines, regexpr(pinRe, lines)))
+  globalPin <- pinOf(readLines(file.path(root, "global.R")))
+  expect_length(globalPin, 1)
+  mains <- file.path(root, "modules", list.files(file.path(root, "modules")),
+                     paste0(list.files(file.path(root, "modules")), ".R"))
+  mains <- mains[file.exists(mains)]   # a module folder absent or not checked out is skipped
+  if (!length(mains)) skip("no module folders checked out in modules/")
+  pins <- lapply(mains, function(f) pinOf(readLines(f, warn = FALSE)))
+  names(pins) <- basename(dirname(mains))
+  pinning <- pins[lengths(pins) > 0]
+  for (m in names(pinning))
+    expect_identical(pinning[[m]], globalPin, info = paste0(m, " pins ", paste(pinning[[m]], collapse = ", "),
+                                                            "; global.R pins ", globalPin))
+})
+
 test_that("every GitHub package global.R installs is pinned by commit, not by branch", {
   source(testthat::test_path("helper-moduleList.R"), local = TRUE)
   for (fire in c("none", "scfm", "fireSense")) for (planner in c("simple", "ws3")) {

@@ -3,7 +3,9 @@
 ## reforestation(), harvested area (true ha) and removed biomass (t) per year, and the run's wall time
 ## and peak memory from its runMeasured.sh log (if given). For a run with fire (.fire other than
 ## "none"), also fire per year (fireByYear(): burned cells on the landscape against the cells of the
-## applied fire rows, area burned, biomass removed and the fire mass balance). Prints a summary and
+## applied fire rows, area burned, biomass removed and the fire mass balance). The ws3 planner's
+## missing-curve reports (missingCurves_year<YYYY>.csv: stands planned on a fallback curve, or skipped)
+## are summarised per year; the summary row reads "0" when there are none. Prints a summary and
 ## writes perYear.csv, zoneShares.csv, reforestation.csv (and fireByYear.csv) in the run folder.
 ## Usage, from the project folder (needs data.table and terra on the library path):
 ##   Rscript --no-init-file scripts/check-run.R <run folder> [runMeasured log]
@@ -48,6 +50,11 @@ if (nrow(zs)) {
 cat("\n== Reforestation (zone all, last year) ==\n")
 print(rf[zone == "all" & year == max(year), list(year, cumPixels, cumArea_ha = round(cumArea_ha), cumEvents)])
 
+mc <- missingCurveReports(d)
+cat("\n== Missing yield curves (missingCurves_year*.csv: curves, stands, ha, by reason) ==\n")
+if (nrow(mc)) print(missingCurveSummary(mc)[, list(year, reason, curves, stands, area_ha = round(area_ha, 1))]) else
+  cat("none\n")
+
 fire <- !is.null(man$fire) && !identical(man$fire, "none")
 if (fire) {
   pgm <- terra::rast(file.path(d, sprintf("pixelGroupMap_year%d.tif", as.integer(man$endYear))))
@@ -68,7 +75,7 @@ summ <- data.table(
   check = c("unit", "planner", "years", "planned = applied cells every year", "largest yearly mass-balance relDiff",
             "planned cells in no-harvest zones", "zone-share rows ok (of rows; over by more than one cell)",
             "reforested area, cumulative (ha)", "harvested area, total (ha)", "harvested area per year (ha)",
-            "removed biomass, total (t)", "run time and peak memory"),
+            "removed biomass, total (t)", "missing-curve fallbacks (stands; ha)", "run time and peak memory"),
   value = c(man$unit, man$planner, paste(man$startYear, man$endYear, sep = "-"),
             all(perYear$plannedCells == perYear$appliedCells),
             signif(max(mb$relDiff), 3),
@@ -78,6 +85,7 @@ summ <- data.table(
             round(sum(perYear$area_ha)),
             paste(round(range(perYear$area_ha)), collapse = "-"),
             round(sum(perYear$removed_t)),
+            if (nrow(mc)) paste0(sum(mc$nStands), "; ", round(sum(mc$area), 1)) else "0",
             timing))
 if (fire) summ <- rbind(summ, data.table(
   check = c("fire model", "applied fire cells = burned cells every year", "largest yearly fire mass-balance relDiff",

@@ -775,3 +775,69 @@ test_that("scripts/check-2c.R runs on completed runs without maxShareBelowAge ru
   expect_identical(data.table::fread(file.path(root, "ws", "reforestation.csv"))[zone == "all"]$cumEvents,
                    c(2L, 3L, 4L))
 })
+
+test_that("missingCurveReports() reads the run's missing-curve reports; missingCurveSummary() sums them", {
+  tmp <- fixtureCopy()
+  expect_identical(nrow(missingCurveReports(tmp)), 0L)   # none: zero rows, the report's columns
+  expect_identical(names(missingCurveReports(tmp)),
+                   c("year", "curveID", "usedCurveID", "reason", "area", "nStands", "exampleStandIDs"))
+  file.copy(file.path(fixture, "missingCurves", "missingCurves_year2025.csv"), tmp)
+  file.copy(file.path(fixture, "missingCurves", "missingCurves_year2025.csv"),
+            file.path(tmp, "missingCurves_year2026.csv"))
+  file.copy(file.path(fixture, "missingCurves", "missingCurves_year2025.csv"),
+            file.path(tmp, "missingCurves_year2035.csv"))   # outside the 2025-2026 run: ignored
+  expect_message(mc <- missingCurveReports(tmp), "missingCurves_year2035.csv")
+  expect_identical(mc$year, rep(c(2025L, 2026L), each = 3L))
+  expect_identical(mc$exampleStandIDs[1:3], c("4 7 9", "12", "15 16"))
+  expect_true(is.na(mc$usedCurveID[3]) || identical(mc$usedCurveID[3], ""))
+  s <- missingCurveSummary(mc)
+  expect_identical(s[year == 2025L, reason], c("other site quality", "no curve"))
+  expect_identical(s[year == 2025L & reason == "other site quality", c(curves, stands)], c(2L, 4L))
+  expect_equal(s[year == 2025L & reason == "other site quality", area_ha], 16.5)
+  expect_equal(sum(mc$nStands), 12L)
+  expect_equal(sum(mc$area), 37.5)
+})
+
+test_that("missingCurveReports() stops on a report without its columns, and on an incomplete run", {
+  tmp <- fixtureCopy()
+  data.table::fwrite(data.table::data.table(curveID = "a|b|c", area = 1),
+                     file.path(tmp, "missingCurves_year2025.csv"))
+  expect_error(missingCurveReports(tmp), "nStands")
+  setManifest(tmp, status = "running")
+  expect_error(missingCurveReports(tmp), "did not complete")
+})
+
+test_that("scripts/check-run.R reports missing-curve fallbacks: '0' without reports, stands and ha with", {
+  ## the reforestationRun() fixture with the files check-run.R reads besides (as in the check-2c test)
+  d <- reforestationRun()
+  writeManifestFields(d, utils::modifyList(readRunManifest(d), list(planner = "ws3")))  # the summary reads it
+  for (y in 2025:2028) {
+    f <- file.path(d, "disturbanceTable", sprintf("applied_%d.csv", y))
+    a <- data.table::fread(f, colClasses = c(type = "character"))
+    a[, removedB := rep(1000, .N)]
+    if (!nrow(a)) a <- data.table::data.table(year = integer(), pixelIndex = integer(),
+                                              type = character(), removedB = numeric())
+    data.table::fwrite(a, f)
+    ## no planned rows: the fixture's applied pixels include no-harvest cells, which check-run.R refuses
+    data.table::fwrite(a[0, c("year", "pixelIndex", "type")],
+                       file.path(d, "disturbanceTable", sprintf("planned_%d.csv", y)))
+    data.table::fwrite(data.table::data.table(year = y, removedB_total = 0, deltaB = 0, relDiff = 0),
+                       file.path(d, "disturbanceTable", sprintf("massBalance_%d.csv", y)))
+  }
+  projectDir <- normalizePath(testthat::test_path("..", ".."))
+  run <- function() {
+    log <- tempfile(fileext = ".log")
+    status <- withr::with_dir(projectDir, system2(
+      "Rscript", c("--no-init-file", "scripts/check-run.R", d),
+      stdout = log, stderr = log, env = paste0("R_LIBS=", paste(.libPaths(), collapse = ":"))))
+    out <- readLines(log)
+    expect_identical(status, 0L, info = paste(utils::tail(out, 30), collapse = "\n"))
+    out
+  }
+  out <- run()
+  expect_true(any(grepl("missing-curve fallbacks \\(stands; ha\\) +0$", out)), info = paste(out, collapse = "\n"))
+  file.copy(file.path(fixture, "missingCurves", "missingCurves_year2025.csv"), d)
+  out <- run()
+  expect_true(any(grepl("missing-curve fallbacks \\(stands; ha\\) +6; 18.8$", out)), info = paste(out, collapse = "\n"))
+  expect_true(any(grepl("2025 +other site quality +2 +4 +16.5", out)))
+})

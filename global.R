@@ -55,6 +55,11 @@ if (!exists(".fireSenseIgnitionClimate")) .fireSenseIgnitionClimate <- character
 checkFireSenseIgnitionClimate(.fireSenseIgnitionClimate, .fire)
 startYear <- 2025      # the first simulated year; also ws3's period 0
 ws3PeriodLength <- 10L # years per ws3 planning period, and between its plans (ws3 planner only)
+## Site-quality bins (a cohort's maxANPP as a share of its species' largest: low / med / high), set once
+## for standInventory_LandR (the stands' curveID) and biomass_yieldTablesWS3 (the curves' keys), so a
+## stand's curveID names a curve built with the same bins. biomass_ws3Harvest's legacy path
+## (curveSource = "ws3YieldCurves") bins with c(0.33, 0.67) internally: the three must agree.
+siteQualityBins <- c(0.33, 0.67)
 launcherProjectLibrary()
 launcherRepos()
 
@@ -124,9 +129,9 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
-              , "AllenLarocque/harvestConstraints_BC@17df98f70d217d14e571150638b0d9a7c1632f3a"    # THLB and harvest-constraint zones and rules
+              , "AllenLarocque/harvestConstraints_BC@7a1e4fd0ebcd36e286d75cb73e4147733f40de4f"    # THLB and harvest-constraint zones and rules
               , vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", .fire) # growth; fireSense: modsForFireSense
-              , "AllenLarocque/standInventory_LandR@c73f7dead69da732c2e81e6b2cf784c3e551a81d"     # stand inventory, each year before the harvest
+              , "AllenLarocque/standInventory_LandR@ad2a0f0e6effc206ed04bdeb492afa9422f6947c"     # stand inventory, each year before the harvest
               , "AllenLarocque/disturbanceApply_LandR@f8c4c12f83d77f5d5b1761c3d6c5a1e790cdc883"   # apply: removes the planned biomass (and burned cohorts)
               , "AllenLarocque/regenerate_LandR@3784e134adb106e3ec1ff14dee6cc0906c295287"         # replant: regenPrescriptions (and post-fire regeneration)
               , plannerModules(.planner)                                                          # plan (R/launcherSetup.R)
@@ -138,7 +143,7 @@ out <- SpaDES.project::setupProject(
   ## fork's commit, which has the fire multiplier, must be the one installed)
   packages = c(firePackages(.fire)                                                       # R/fire.R
                , "AllenLarocque/disturbanceTable@1c7e598250e005df4d21762e9a79dccfc18b04e6" # the disturbance table the chain shares
-               , "AllenLarocque/integrationSchemas@bae4783faeea98661b6e121f15d5a71e910a0be8 (>= 0.4.1)" # inventory, THLB, constraints schemas
+               , "AllenLarocque/integrationSchemas@01338509071db53fe0e07d57b9ca8772f06f9ada (>= 0.4.2)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9053)" # development, 2026-11-27
                , "PredictiveEcology/timberSupply@4659232d9ef63e1c8ef81885ab8a8be200686b21 (>= 0.0.0.9005)" # development, 2026-11-24; bcManagementUnit(), as harvestConstraints_BC needs
                , landrPackage(.fire)                                           # the SCANFI grid below (R/fire.R)
@@ -160,6 +165,9 @@ out <- SpaDES.project::setupProject(
     Biomass_yieldTables = list(maxAge = .thlbAge),
     harvestConstraints_BC = list(thlbAge = .thlbAge, thlbMethod = .thlbMethod,
                                  includeDeferrals = .includeDeferrals),
+    ## stratum and curveID in the stand inventory (the module's default since 0.3.0 leaves them NA);
+    ## biomass_ws3Harvest's curveSource = "yieldCurves" reads curveID
+    standInventory_LandR = list(classifyStands = TRUE, siteQualityBins = siteQualityBins),
     simpleHarvestPlanning = list(hanzlik = TRUE, harvestType = .harvestType, rotationAge = .rotationAge,
                                  harvestPriority = 2.5,        # before apply (3) and replant (3.5), before growth (5, 6)
                                  writeDisturbanceTable = TRUE, # the cut becomes planned rows of disturbanceTable
@@ -169,7 +177,7 @@ out <- SpaDES.project::setupProject(
                                  harvestAreaTarget = .harvestAreaTarget), # NA: the Hanzlik cut
     ## not cached: they leave state a cached event cannot restore (the ws3 model, a Python object
     ## biomass_ws3Harvest builds at its first plan; the yield-curve lookup tables loaded into the session)
-    biomass_yieldTablesWS3 = list(.useCache = FALSE),
+    biomass_yieldTablesWS3 = list(.useCache = FALSE, siteQualityBins = siteQualityBins),
     biomass_ws3Harvest = list(.useCache = FALSE,
                               ws3BaseYear = as.integer(startYear), # ws3's period 0
                               curveSource = "yieldCurves",         # development types from standInventory$curveID, curves from the shared yieldCurves table

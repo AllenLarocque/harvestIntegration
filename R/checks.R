@@ -676,3 +676,54 @@ reforestation <- function(outputPath, grid = NULL) {
   res[, cumEvents := cumsum(events), by = "zone"]
   res[]
 }
+
+## ---- Missing yield curves (ws3 planner) ----
+
+## The missing-curve reports biomass_ws3Harvest writes in <outputPath>, missingCurves_year<YYYY>.csv
+## (one per plan year with a stand whose curveID has no curve: curveID, usedCurveID, reason, area,
+## nStands, exampleStandIDs), for the years of the completed run in the manifest, as one data.table
+## with a `year` column first, in year order; zero rows when there is none. Files of years outside
+## the run (left by another run in the same folder) are ignored, with a message naming them.
+missingCurveReports <- function(outputPath) {
+  runYears <- completedRunYears(outputPath)
+  files <- list.files(outputPath, pattern = "^missingCurves_year[0-9]+\\.csv$", full.names = TRUE)
+  years <- as.integer(sub("^missingCurves_year([0-9]+)\\.csv$", "\\1", basename(files)))
+  out <- !years %in% runYears
+  if (any(out))
+    message("Ignored missing-curve reports of years outside the run (", min(runYears), "-",
+            max(runYears), "): ", paste(basename(files[out]), collapse = ", "))
+  files <- files[!out][order(years[!out])]
+  years <- sort(years[!out])
+  cols <- c("curveID", "usedCurveID", "reason", "area", "nStands", "exampleStandIDs")
+  chr <- c("curveID", "usedCurveID", "reason", "exampleStandIDs")
+  one <- function(f, y) {
+    x <- if (is.null(f)) data.table::data.table(curveID = character(0), usedCurveID = character(0),
+                                                reason = character(0), area = numeric(0),
+                                                nStands = integer(0), exampleStandIDs = character(0))
+         else {
+           header <- names(data.table::fread(f, nrows = 0))
+           if (!all(cols %in% header))
+             stop(f, " lacks column(s) ", paste(setdiff(cols, header), collapse = ", "), call. = FALSE)
+           data.table::fread(f, colClasses = list(character = chr))
+         }
+    data.table::data.table(year = rep(as.integer(y), nrow(x)), curveID = as.character(x$curveID),
+                           usedCurveID = as.character(x$usedCurveID), reason = as.character(x$reason),
+                           area = as.numeric(x$area), nStands = as.integer(x$nStands),
+                           exampleStandIDs = as.character(x$exampleStandIDs))
+  }
+  data.table::rbindlist(c(list(one(NULL, integer(0))), Map(one, files, years)))
+}
+
+## Per plan year and reason (in order of appearance): the number of missing curve IDs, the stands that
+## took a fallback (or were skipped) and their area (ha), from missingCurveReports()
+missingCurveSummary <- function(reports) {
+  g <- unique(data.frame(year = reports$year, reason = reports$reason))
+  if (!nrow(g)) return(data.table::data.table(year = integer(0), reason = character(0),
+                                              curves = integer(0), stands = integer(0),
+                                              area_ha = numeric(0)))
+  sel <- lapply(seq_len(nrow(g)), function(i) reports$year == g$year[i] & reports$reason %in% g$reason[i])
+  data.table::data.table(year = g$year, reason = g$reason,
+                         curves = vapply(sel, sum, integer(1)),
+                         stands = vapply(sel, function(k) sum(reports$nStands[k]), integer(1)),
+                         area_ha = vapply(sel, function(k) sum(reports$area[k]), numeric(1)))
+}
