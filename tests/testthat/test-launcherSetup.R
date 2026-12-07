@@ -159,7 +159,7 @@ test_that("global.R's module list, init order and parameters under each .yieldSo
   expect_false("yieldCurves_FEMIC" %in% names(pl))
   expect_true("biomass_yieldTablesWS3" %in% names(pl))
   expect_false("biomass_yieldTablesWS3" %in% names(pf))
-  expect_identical(pf$yieldCurves_FEMIC, list(femicUnit = "40", curveSet = "unmanaged"))
+  expect_identical(pf$yieldCurves_FEMIC, list(.useCache = FALSE, femicUnit = "40", curveSet = "unmanaged"))
   expect_true(pf$standInventory_LandR$classifyStands)
   expect_identical(pf$biomass_ws3Harvest$curveSource, "yieldCurves")
   expect_identical(pf$biomass_ws3Harvest$missingCurveAction, "fallback")

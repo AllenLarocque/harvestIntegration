@@ -187,7 +187,7 @@ Two settings keep ws3 runs reproducible and correct:
   read only when Python starts, so `global.R` stops (`checkPythonHashSeed()`) if Python is already
   running in the session without it (e.g. a second `source("global.R")`): start a fresh R session.
 - The inits of `biomass_ws3Harvest` and `biomass_yieldTablesWS3` are not cached (`.useCache = FALSE`;
-  for `yieldCurves_FEMIC` see [FEMIC yield curves](#femic-yield-curves)): `biomass_ws3Harvest`'s init
+  nor is `yieldCurves_FEMIC`'s, see [FEMIC yield curves](#femic-yield-curves)): `biomass_ws3Harvest`'s init
   makes the ws3 model, a Python object that a cached init cannot restore (the plan then fails with
   `'NoneType' object has no attribute 'dtypes'`), and `biomass_yieldTablesWS3`'s init loads its
   lookup tables into the R session. Both take about a second.
@@ -209,10 +209,11 @@ by FEMIC's fallback rule (`curveFallbacks`; `biomass_ws3Harvest` keeps
 `checkYieldSource()` (`R/launcherSetup.R`) stops on `"femic"` with the simple planner, and, after
 `setupProject()`, on a unit not listed in the module's `data/femicUnits.csv`. With `"landr"` (the
 default), the module names, their order and the parameters `global.R` gives them are those of
-earlier versions (at refreshed pins). `yieldCurves_FEMIC`'s init is cached
-like the other modules' (`.globals` `.useCache`, which SpaDES.core gives every module, as a known
-dot parameter, even one that does not define it); the VRI site layers are also cached by the module's
-own `Cache()` call. See the
+earlier versions (at refreshed pins). `yieldCurves_FEMIC`'s init is not cached
+(`.useCache = FALSE` in `global.R`, overriding the `.globals` value, which SpaDES.core would
+otherwise give it): the init returns functions (the stand classifier and the fallbacks) that must
+not come back from a cache. The slow part, the VRI site layers, is cached by the module's own
+`Cache()` call; the bundle files are reused from the inputs. See the
 [yieldCurves_FEMIC README](https://github.com/AllenLarocque/yieldCurves_FEMIC) for the details.
 
 The FEMIC curves are derived datasets by UBC FRESH Lab (FEMIC instance repositories, e.g.

@@ -190,7 +190,9 @@ out <- SpaDES.project::setupProject(
     biomass_yieldTablesWS3 = list(.useCache = FALSE, siteQualityBins = siteQualityBins),
     ## .yieldSource "femic": the unit's FEMIC curves (TSA40 -> "40"), VDYP7 natural-stand curves for all
     ## stands; with its curveFallbacks for strata FEMIC has no curve for
-    yieldCurves_FEMIC = list(femicUnit = femicUnitOf(.unit), curveSet = "unmanaged"),
+    ## not cached: its init returns functions (the stand classifier, the fallbacks) that must not come
+    ## back from a cache; the slow VRI site layers have their own Cache() inside the module
+    yieldCurves_FEMIC = list(.useCache = FALSE, femicUnit = femicUnitOf(.unit), curveSet = "unmanaged"),
     biomass_ws3Harvest = list(.useCache = FALSE,
                               ws3BaseYear = as.integer(startYear), # ws3's period 0
                               curveSource = "yieldCurves",         # development types from standInventory$curveID, curves from the shared yieldCurves table
