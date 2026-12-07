@@ -249,9 +249,8 @@ out <- SpaDES.project::setupProject(
 out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules))]
 
 ## .yieldSource "femic": the unit must be one yieldCurves_FEMIC has curves for (its data/femicUnits.csv,
-## in the module folder setupProject() has checked out)
-checkYieldSource(.yieldSource, out$.planner, out$.unit,
-                 femicUnitsFile = file.path(out$paths$modulePath, "yieldCurves_FEMIC", "data", "femicUnits.csv"))
+## in the module folder setupProject() has checked out; the module path can hold several folders)
+checkYieldSource(.yieldSource, out$.planner, out$.unit, modulePath = out$paths$modulePath)
 
 ## the integrationSchemas the pin above installs; a module pinning an older commit can downgrade it
 checkPackageVersion("integrationSchemas", integrationSchemasVersion)  # R/launcherSetup.R
@@ -307,7 +306,8 @@ if (isTRUE(doRun)) {
   runSettings <- stats::setNames(out[settingNames], sub("^\\.", "", settingNames))
   ## the manifest holds one value per setting: the extra ignition variables as one string ("" = none)
   runSettings$fireSenseIgnitionClimate <- ignitionClimateManifestValue(runSettings$fireSenseIgnitionClimate)
-  runSettings$yieldSource <- .yieldSource  # set before setupProject(), as .planner's module list is
+  ## set before setupProject(), as .planner's module list is; NA for the simple planner (no curves)
+  runSettings$yieldSource <- manifestYieldSource(.yieldSource, out$.planner)
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
                    settings = effectivePlannerSettings(runSettings, out$.planner))
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache

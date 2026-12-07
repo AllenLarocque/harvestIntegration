@@ -63,26 +63,54 @@ test_that("femicUnitOf() gives the TSA number; other units are NA", {
 
 test_that("checkYieldSource(): femic needs the ws3 planner and a unit in yieldCurves_FEMIC's femicUnits.csv", {
   expect_true(checkYieldSource("landr", "simple"))
-  expect_true(checkYieldSource("landr", "ws3", "TFL48", femicUnitsFile = "no/such/file.csv"))  # landr: no unit check
-  expect_true(checkYieldSource("femic", "ws3"))  # before setupProject(): no unit list yet
+  expect_true(checkYieldSource("landr", "ws3", "TFL48", modulePath = tempfile()))  # landr: no unit check
+  expect_true(checkYieldSource("femic", "ws3"))  # before setupProject(): no module path yet
   expect_error(checkYieldSource("femic", "simple"), '.yieldSource "femic" needs .planner = "ws3"')
   expect_error(checkYieldSource("femic", "simple", "TSA40"), '.planner = "ws3"')
   expect_error(checkYieldSource("FEMIC", "ws3"), '.yieldSource must be "landr" or "femic"')
   expect_error(checkYieldSource(NA_character_, "ws3"), ".yieldSource must be")
   expect_error(checkYieldSource("femic", "WS3"), ".planner must be")
-  ## a unit list like the module's
-  units <- tempfile("femicUnits", fileext = ".csv")
-  writeLines(c("unit,repo,commit", "40,femic-tsa40-instance,d6c2f50e4a93e0f0a8f54898866f724325f11bc9"), units)
-  expect_true(checkYieldSource("femic", "ws3", "TSA40", femicUnitsFile = units))
-  expect_error(checkYieldSource("femic", "ws3", "TSA24", femicUnitsFile = units),
+  ## a module folder like the module's, with its unit list
+  mp <- tempfile("modules")
+  dir.create(file.path(mp, "yieldCurves_FEMIC", "data"), recursive = TRUE)
+  file.create(file.path(mp, "yieldCurves_FEMIC", "yieldCurves_FEMIC.R"))
+  writeLines(c("unit,repo,commit", "40,femic-tsa40-instance,d6c2f50e4a93e0f0a8f54898866f724325f11bc9"),
+             file.path(mp, "yieldCurves_FEMIC", "data", "femicUnits.csv"))
+  expect_true(checkYieldSource("femic", "ws3", "TSA40", modulePath = mp))
+  expect_error(checkYieldSource("femic", "ws3", "TSA24", modulePath = mp),
                'TSA24.*has no FEMIC curves.*femicUnits.csv are TSA 40')
-  expect_error(checkYieldSource("femic", "ws3", "TFL48", femicUnitsFile = units), "has no FEMIC curves")
-  expect_error(checkYieldSource("femic", "ws3", "TSA40", femicUnitsFile = tempfile()), "is missing")
+  expect_error(checkYieldSource("femic", "ws3", "TFL48", modulePath = mp), "has no FEMIC curves")
+  expect_error(checkYieldSource("femic", "ws3", "TSA40", modulePath = tempfile()), "is the module checked out")
+  ## a module path of two folders, as setupProject() gives with .fire = "scfm" (modules/scfm/modules
+  ## added): the module is found in whichever folder holds it
+  nested <- file.path(mp, "scfm", "modules")
+  dir.create(nested, recursive = TRUE)
+  expect_identical(femicUnitsFileOf(c(mp, nested)), file.path(mp, "yieldCurves_FEMIC", "data", "femicUnits.csv"))
+  expect_identical(femicUnitsFileOf(c(nested, mp)), file.path(mp, "yieldCurves_FEMIC", "data", "femicUnits.csv"))
+  expect_true(checkYieldSource("femic", "ws3", "TSA40", modulePath = c(mp, nested)))
+  expect_error(checkYieldSource("femic", "ws3", "TSA24", modulePath = c(nested, mp)), "has no FEMIC curves")
+  ## the first folder that holds the module wins, as the module's moduleDir()
+  dir.create(file.path(nested, "yieldCurves_FEMIC", "data"), recursive = TRUE)
+  file.create(file.path(nested, "yieldCurves_FEMIC", "yieldCurves_FEMIC.R"))
+  writeLines("unit,repo,commit", file.path(nested, "yieldCurves_FEMIC", "data", "femicUnits.csv"))
+  expect_true(checkYieldSource("femic", "ws3", "TSA40", modulePath = c(mp, nested)))
+  expect_error(checkYieldSource("femic", "ws3", "TSA40", modulePath = c(nested, mp)), "has no FEMIC curves")
+  ## a module folder without its unit list
+  unlink(file.path(mp, "yieldCurves_FEMIC", "data"), recursive = TRUE)
+  expect_error(femicUnitsFileOf(mp), "unit list .* is missing")
   ## the module's own list, in the checked-out submodule (TSA 40 is listed)
-  modUnits <- testthat::test_path("..", "..", "modules", "yieldCurves_FEMIC", "data", "femicUnits.csv")
-  skip_if_not(file.exists(modUnits), "yieldCurves_FEMIC not checked out in modules/")
-  expect_true(checkYieldSource("femic", "ws3", "TSA40", femicUnitsFile = modUnits))
-  expect_error(checkYieldSource("femic", "ws3", "TSA24", femicUnitsFile = modUnits), "has no FEMIC curves")
+  root <- testthat::test_path("..", "..", "modules")
+  skip_if_not(file.exists(file.path(root, "yieldCurves_FEMIC", "data", "femicUnits.csv")),
+              "yieldCurves_FEMIC not checked out in modules/")
+  expect_true(checkYieldSource("femic", "ws3", "TSA40", modulePath = c(root, file.path(root, "scfm", "modules"))))
+  expect_error(checkYieldSource("femic", "ws3", "TSA24", modulePath = root), "has no FEMIC curves")
+})
+
+test_that("the manifest's yieldSource is the ws3 planner's curve source, NA for the simple planner", {
+  expect_identical(manifestYieldSource("landr", "ws3"), "landr")
+  expect_identical(manifestYieldSource("femic", "ws3"), "femic")
+  expect_identical(manifestYieldSource("landr", "simple"), NA_character_)
+  expect_error(manifestYieldSource("x", "ws3"), ".yieldSource must be")
 })
 
 test_that("global.R checks .yieldSource before setupProject() and the FEMIC unit after it", {
@@ -96,9 +124,9 @@ test_that("global.R checks .yieldSource before setupProject() and the FEMIC unit
   expect_length(late, 1)
   expect_gt(late, setup)
   expect_lt(late, grep("simInit2\\(", lines)[1])
-  expect_match(lines[late + 1], 'file.path(out$paths$modulePath, "yieldCurves_FEMIC", "data", "femicUnits.csv")', fixed = TRUE)
+  expect_match(lines[late], "modulePath = out$paths$modulePath)", fixed = TRUE)
   ## the manifest records it
-  expect_length(grep("^  runSettings\\$yieldSource <- \\.yieldSource", lines), 1)
+  expect_length(grep("^  runSettings\\$yieldSource <- manifestYieldSource\\(\\.yieldSource, out\\$\\.planner\\)", lines), 1)
 })
 
 test_that("global.R's module list, init order and parameters under each .yieldSource", {

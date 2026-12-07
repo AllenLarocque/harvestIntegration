@@ -70,19 +70,17 @@ femicUnitOf <- function(unit) {
 }
 
 ## Stops on a `.yieldSource` the run cannot honour: it must be "landr" or "femic"; "femic" needs
-## `.planner = "ws3"` (the simple planner reads no yield curves) and, when `femicUnitsFile` is given
-## (yieldCurves_FEMIC's data/femicUnits.csv, in the module folder setupProject() checks out), a
-## `.unit` whose FEMIC unit is listed there. global.R calls it before setupProject() without the
-## file, and after it with the file.
-checkYieldSource <- function(yieldSource, planner, unit = NULL, femicUnitsFile = NULL) {
+## `.planner = "ws3"` (the simple planner reads no yield curves) and, when `modulePath` is given (the
+## module folders after setupProject(), which has checked out yieldCurves_FEMIC), a `.unit` whose FEMIC
+## unit is listed in yieldCurves_FEMIC's data/femicUnits.csv. global.R calls it before setupProject()
+## without the module path, and after it with the path.
+checkYieldSource <- function(yieldSource, planner, unit = NULL, modulePath = NULL) {
   if (checkYieldSourceValue(yieldSource) != "femic") return(invisible(TRUE))
   if (checkPlanner(planner) != "ws3")
     stop('.yieldSource "femic" needs .planner = "ws3" (the simple planner reads no yield curves), got ',
          deparse(planner), call. = FALSE)
-  if (!is.null(femicUnitsFile)) {
-    if (!file.exists(femicUnitsFile))
-      stop("yieldCurves_FEMIC's unit list ", femicUnitsFile, " is missing: is the module checked out?",
-           call. = FALSE)
+  if (!is.null(modulePath)) {
+    femicUnitsFile <- femicUnitsFileOf(modulePath)
     known <- as.character(utils::read.csv(femicUnitsFile, colClasses = "character")$unit)
     fu <- femicUnitOf(unit)
     if (is.na(fu) || !fu %in% known)
@@ -91,6 +89,29 @@ checkYieldSource <- function(yieldSource, planner, unit = NULL, femicUnitsFile =
            paste(known, collapse = ", TSA "), call. = FALSE)
   }
   invisible(TRUE)
+}
+
+## yieldCurves_FEMIC's unit list (data/femicUnits.csv) in the module path. The path may hold several
+## folders (setupProject() adds a repository's nested module folder, e.g. modules/scfm/modules, when
+## .fire = "scfm"): the module's folder is the first of file.path(modulePath, "yieldCurves_FEMIC")
+## that holds yieldCurves_FEMIC.R, as the module's own moduleDir() finds it. Stops if there is none, or
+## if that folder has no unit list.
+femicUnitsFileOf <- function(modulePath, module = "yieldCurves_FEMIC") {
+  d <- file.path(modulePath, module)
+  d <- d[file.exists(file.path(d, paste0(module, ".R")))]
+  if (!length(d))
+    stop(module, ": no folder ", module, "/", module, ".R in the module path (",
+         paste(modulePath, collapse = ", "), "): is the module checked out?", call. = FALSE)
+  f <- file.path(d[[1L]], "data", "femicUnits.csv")
+  if (!file.exists(f))
+    stop(module, "'s unit list ", f, " is missing", call. = FALSE)
+  f
+}
+
+## The manifest's yieldSource: the ws3 planner's curve source; NA for the simple planner, which reads
+## no yield curves (as rotationAgeUsed is NA for ws3, which does not use .rotationAge)
+manifestYieldSource <- function(yieldSource, planner) {
+  if (checkPlanner(planner) == "ws3") checkYieldSourceValue(yieldSource) else NA_character_
 }
 
 ## The planner's first event of the simulation years, as spades(events = list(.stopBefore = ))
