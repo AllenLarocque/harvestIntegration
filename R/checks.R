@@ -18,23 +18,31 @@ runManifestFile <- function(outputPath) file.path(outputPath, "runManifest.dcf")
 ## and massBalanceFire_ only with fire)
 yearlyFilePattern <- "^(planned|applied|massBalance|appliedFire|massBalanceFire)_[0-9]+\\.csv$"
 
-## Before a run: stops if <outputPath>/disturbanceTable/ already holds yearly files (from an earlier
-## or interrupted run), unless `overwrite` is TRUE; then that folder and the run manifest are deleted
-## first. A manifest without yearly files (a run stopped before its first year) is replaced.
+## Before a run: stops if <outputPath>/disturbanceTable/ already holds yearly files, or <outputPath>
+## holds biomass_ws3Harvest's missing-curve reports (missingCurves_year<YYYY>.csv), from an earlier or
+## interrupted run, unless `overwrite` is TRUE; then that folder, those reports and the run manifest
+## are deleted first, so check-run.R never counts an earlier run's reports. A manifest without yearly
+## files (a run stopped before its first year) is replaced.
 prepareRunFolder <- function(outputPath, overwrite = FALSE) {
   if (!(isTRUE(overwrite) || isFALSE(overwrite)))
     stop(".overwrite must be TRUE or FALSE", call. = FALSE)
   dtDir <- file.path(outputPath, "disturbanceTable")
   old <- list.files(dtDir, pattern = yearlyFilePattern)
-  if (length(old) && !overwrite)
-    stop("The output folder ", outputPath, " already holds ", length(old), " yearly file(s) in ",
-         "disturbanceTable/ from an earlier run. Set .overwrite <- TRUE to delete that run's ",
-         "disturbanceTable/ folder and run manifest first, or choose another output folder (e.g. ",
-         "another .rep).", call. = FALSE)
+  oldCurves <- list.files(outputPath, pattern = missingCurvesFilePattern, full.names = TRUE)
+  if ((length(old) || length(oldCurves)) && !overwrite)
+    stop("The output folder ", outputPath, " already holds ", length(old) + length(oldCurves),
+         " yearly file(s) (in disturbanceTable/ and missingCurves_year<YYYY>.csv) from an earlier ",
+         "run. Set .overwrite <- TRUE to delete that run's disturbanceTable/ folder, missing-curve ",
+         "reports and run manifest first, or choose another output folder (e.g. another .rep).",
+         call. = FALSE)
   if (length(old)) unlink(dtDir, recursive = TRUE)
+  if (length(oldCurves)) unlink(oldCurves)
   unlink(runManifestFile(outputPath))
   invisible(outputPath)
 }
+
+## biomass_ws3Harvest's missing-curve reports, in <outputPath>
+missingCurvesFilePattern <- "^missingCurves_year[0-9]+\\.csv$"
 
 ## Writes the manifest of a run that is starting: status "running", startYear and endYear, the start
 ## time and `settings` (a named list of single values, e.g. list(unit = "TSA40", seed = 1L); NA is
@@ -686,7 +694,7 @@ reforestation <- function(outputPath, grid = NULL) {
 ## the run (left by another run in the same folder) are ignored, with a message naming them.
 missingCurveReports <- function(outputPath) {
   runYears <- completedRunYears(outputPath)
-  files <- list.files(outputPath, pattern = "^missingCurves_year[0-9]+\\.csv$", full.names = TRUE)
+  files <- list.files(outputPath, pattern = missingCurvesFilePattern, full.names = TRUE)
   years <- as.integer(sub("^missingCurves_year([0-9]+)\\.csv$", "\\1", basename(files)))
   out <- !years %in% runYears
   if (any(out))

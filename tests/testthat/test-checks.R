@@ -145,6 +145,26 @@ test_that("prepareRunFolder() refuses a folder with yearly files unless overwrit
   expect_error(prepareRunFolder(tmp, overwrite = NA), "TRUE or FALSE")
 })
 
+test_that("prepareRunFolder() counts an earlier run's missing-curve reports and deletes them on overwrite", {
+  tmp <- fixtureCopy()
+  file.copy(file.path(fixture, "missingCurves", "missingCurves_year2025.csv"), tmp)
+  writeLines("x", file.path(tmp, "missingCurves_notes.txt"))   # not a report: kept
+  expect_error(prepareRunFolder(tmp), "already holds 7 yearly file\\(s\\)")
+  expect_true(file.exists(file.path(tmp, "missingCurves_year2025.csv")))
+  prepareRunFolder(tmp, overwrite = TRUE)
+  expect_false(file.exists(file.path(tmp, "missingCurves_year2025.csv")))
+  expect_true(file.exists(file.path(tmp, "missingCurves_notes.txt")))
+  expect_false(dir.exists(file.path(tmp, "disturbanceTable")))
+  ## reports alone (no disturbanceTable/) also mark an earlier run
+  tmp <- tempfile("checks_")
+  dir.create(tmp)
+  file.copy(file.path(fixture, "missingCurves", "missingCurves_year2025.csv"),
+            file.path(tmp, "missingCurves_year2035.csv"))
+  expect_error(prepareRunFolder(tmp), "already holds 1 yearly file\\(s\\)")
+  prepareRunFolder(tmp, overwrite = TRUE)
+  expect_length(list.files(tmp, pattern = "^missingCurves_year"), 0L)
+})
+
 test_that("writeRunManifest() and completeRunManifest() record the run and its settings", {
   tmp <- file.path(tempfile("checks_"), "run")
   writeRunManifest(tmp, 2025, 2026, settings = list(unit = "TSA40", prescription = NA, seed = 1L))
