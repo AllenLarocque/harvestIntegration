@@ -76,6 +76,7 @@ The settings are the `defaultDots` in `global.R`:
 | `.includeDeferrals` | `FALSE` | `TRUE` adds the old-growth priority deferral areas as no-harvest zones (a scenario; not in the base case) |
 | `.prescription` | `NA` | regeneration prescription of harvested pixels (`NA` = `"natural"`) |
 | `.planner` | `"simple"` | harvest planner: `"simple"` (`simpleHarvestPlanning`) or `"ws3"` (`biomass_ws3Harvest` with `biomass_yieldTablesWS3`); set near the top of `global.R`, not in `defaultDots`, because the module list depends on it |
+| `.yieldSource` | `"landr"` | yield curves of the ws3 planner: `"landr"` (`biomass_yieldTablesWS3`, LandR's curves) or `"femic"` (`yieldCurves_FEMIC`, the unit's FEMIC curves; see [FEMIC yield curves](#femic-yield-curves)); `"femic"` needs `.planner = "ws3"` and a unit listed in the module's `data/femicUnits.csv` (TSA 40 for now), otherwise the run stops; recorded in the run manifest (`yieldSource`); set near the top of `global.R`, as `.planner` is |
 | `.harvestAreaTarget` | `NA` | harvested area per year in true ha, for either planner (see [A common harvested area](#a-common-harvested-area)); `NA` keeps each planner's own harvest level |
 | `.fire` | `"none"` | fire: `"none"`, `"scfm"` or `"fireSense"` (configured, needs its own package library, not yet run: see docs/fire.md) (scfm burns; the burned cells become applied wildfire rows, lose their cohorts and regenerate by LandR's serotiny and resprouting, in the fire year; see [docs/fire.md](docs/fire.md)); set near the top of `global.R`, as `.planner` is |
 | `.climate` | `"projected"` | climate of a fireSense run: `"projected"` (each year its own year of canClimateData's projection, CNRM-ESM2-1 SSP3-7.0) or `"historical"` (each year an observed year drawn from the fit years 1986–2024, seeded by `.seed`; the fire regime of the fitting period, comparable with scfm). `.fire = "fireSense"` only; see [docs/fire.md](docs/fire.md#climate-climate); set near the top of `global.R` |
@@ -92,7 +93,7 @@ Each run writes to its own folder,
 `outputs/<unit>/<harvestType>_R<rotationAge>/<prescription>/rep<rep>/` (`natural` when
 `.prescription` is `NA`); the yearly planned, applied and mass-balance tables are in its
 `disturbanceTable/` folder. Settings not in the folder name (`.endYear`, `.bcLevel`, `.thlbAge`,
-`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.harvestAreaTarget`, `.fire`, `.seed`) do not change it, so runs that differ
+`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.yieldSource`, `.harvestAreaTarget`, `.fire`, `.seed`) do not change it, so runs that differ
 only in those need different `.rep` values or a different `outputRoot`.
 
 `harvestConstraints_BC` also writes, in the run's output folder, `harvestConstraintZones.tif` (one
@@ -154,6 +155,31 @@ plans whole-pixel clearcuts) and `.standInventory` must be `TRUE` (ws3 reads its
 `standInventory` here). `.rotationAge` is not used by ws3: its harvest level comes from its
 objective, the yield curves and the `harvestConstraints` rules. The run manifest records what the
 planner used: `rotationAgeUsed` (`NA` for ws3) and a `plannerNote`.
+
+#### FEMIC yield curves
+
+With `.yieldSource <- "femic"` (ws3 planner only), `global.R` replaces `biomass_yieldTablesWS3` by
+`yieldCurves_FEMIC` (pinned; submodule in `modules/`), with `femicUnit` from `.unit` (`"TSA40"` →
+`"40"`) and `curveSet = "unmanaged"`. Its curves are the ones BC timber-supply analysts use, from
+UBC FRESH Lab's FEMIC model-input bundle for the unit (at a pinned commit, downloaded with
+`prepInputs()`): one net merchantable volume curve (m³/ha, 12.5 cm+ utilisation) per FEMIC analysis
+unit, from VDYP7 (natural stands) for all stands. The module also supplies the stand classifier
+that `standInventory_LandR` (`classifyStands = TRUE`) then uses: each stand's analysis unit is its
+BEC zone and site-index level (L, M, H) from BC's Vegetation Resources Inventory (static), with its
+leading species (and second species in mixed stands) from the LandR cohorts at each
+classification, so a stand's curve follows succession. Strata FEMIC has no curve for get a curve
+by FEMIC's fallback rule (`curveFallbacks`; `biomass_ws3Harvest` keeps
+`missingCurveAction = "fallback"`), listed in `missingCurves_year<YYYY>.csv`. Before the run,
+`checkYieldSource()` (`R/launcherSetup.R`) stops on `"femic"` with the simple planner, and, after
+`setupProject()`, on a unit not listed in the module's `data/femicUnits.csv`. With `"landr"` (the
+default), the module list and parameters are those of earlier versions. See the
+[yieldCurves_FEMIC README](https://github.com/AllenLarocque/yieldCurves_FEMIC) for the details.
+
+The FEMIC curves are derived datasets by UBC FRESH Lab (FEMIC instance repositories, e.g.
+[femic-tsa40-instance](https://github.com/UBC-FRESH/femic-tsa40-instance)), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); they, and the VRI site layers, contain
+information licensed under the
+[Open Government Licence – British Columbia](https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc).
 `biomass_ws3Harvest` runs with:
 
 | Parameter | Value | |

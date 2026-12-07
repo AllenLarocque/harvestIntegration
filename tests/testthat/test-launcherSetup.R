@@ -32,7 +32,7 @@ test_that("plannerModules() and plannerFirstEvent() follow .planner; other value
 test_that("the planner pins match the submodule gitlinks in modules/", {
   root <- normalizePath(testthat::test_path("..", ".."))
   skip_if_not(dir.exists(file.path(root, ".git")) || file.exists(file.path(root, ".git")), "not a git checkout")
-  pins <- c(plannerModules("simple"), plannerModules("ws3"))
+  pins <- unique(c(plannerModules("simple"), plannerModules("ws3"), plannerModules("ws3", "femic")))
   for (pin in pins) {
     mod <- sub("^[^/]+/([^@]+)@.*$", "\\1", pin)
     sha <- sub("^.*@", "", pin)
@@ -40,6 +40,104 @@ test_that("the planner pins match the submodule gitlinks in modules/", {
                        stdout = TRUE)  # the gitlink in the index: "160000 <sha> 0 <path>"
     expect_match(paste(gitlink, collapse = ""), sha, fixed = TRUE, label = mod)
   }
+})
+
+test_that("plannerModules() takes the ws3 planner's curves from .yieldSource; landr by default", {
+  expect_identical(plannerModules("ws3"), plannerModules("ws3", "landr"))
+  femic <- plannerModules("ws3", "femic")
+  expect_length(femic, 2)
+  expect_identical(femic[1], "AllenLarocque/yieldCurves_FEMIC@da3fc3a7dccfc6b542b809cdca9654a48ef3c652")
+  expect_identical(femic[2], plannerModules("ws3")[2])  # the same biomass_ws3Harvest
+  expect_identical(plannerModules("simple", "landr"), plannerModules("simple"))
+  for (bad in list("FEMIC", NA_character_, c("landr", "femic"), character(0)))
+    expect_error(plannerModules("ws3", bad), ".yieldSource must be")
+})
+
+test_that("femicUnitOf() gives the TSA number; other units are NA", {
+  expect_identical(femicUnitOf("TSA40"), "40")
+  expect_identical(femicUnitOf("TSA24"), "24")
+  expect_identical(femicUnitOf("TFL48"), NA_character_)
+  expect_identical(femicUnitOf(NA_character_), NA_character_)
+  expect_identical(femicUnitOf(c("TSA40", "TSA24")), NA_character_)
+})
+
+test_that("checkYieldSource(): femic needs the ws3 planner and a unit in yieldCurves_FEMIC's femicUnits.csv", {
+  expect_true(checkYieldSource("landr", "simple"))
+  expect_true(checkYieldSource("landr", "ws3", "TFL48", femicUnitsFile = "no/such/file.csv"))  # landr: no unit check
+  expect_true(checkYieldSource("femic", "ws3"))  # before setupProject(): no unit list yet
+  expect_error(checkYieldSource("femic", "simple"), '.yieldSource "femic" needs .planner = "ws3"')
+  expect_error(checkYieldSource("femic", "simple", "TSA40"), '.planner = "ws3"')
+  expect_error(checkYieldSource("FEMIC", "ws3"), '.yieldSource must be "landr" or "femic"')
+  expect_error(checkYieldSource(NA_character_, "ws3"), ".yieldSource must be")
+  expect_error(checkYieldSource("femic", "WS3"), ".planner must be")
+  ## a unit list like the module's
+  units <- tempfile("femicUnits", fileext = ".csv")
+  writeLines(c("unit,repo,commit", "40,femic-tsa40-instance,d6c2f50e4a93e0f0a8f54898866f724325f11bc9"), units)
+  expect_true(checkYieldSource("femic", "ws3", "TSA40", femicUnitsFile = units))
+  expect_error(checkYieldSource("femic", "ws3", "TSA24", femicUnitsFile = units),
+               'TSA24.*has no FEMIC curves.*femicUnits.csv are TSA 40')
+  expect_error(checkYieldSource("femic", "ws3", "TFL48", femicUnitsFile = units), "has no FEMIC curves")
+  expect_error(checkYieldSource("femic", "ws3", "TSA40", femicUnitsFile = tempfile()), "is missing")
+  ## the module's own list, in the checked-out submodule (TSA 40 is listed)
+  modUnits <- testthat::test_path("..", "..", "modules", "yieldCurves_FEMIC", "data", "femicUnits.csv")
+  skip_if_not(file.exists(modUnits), "yieldCurves_FEMIC not checked out in modules/")
+  expect_true(checkYieldSource("femic", "ws3", "TSA40", femicUnitsFile = modUnits))
+  expect_error(checkYieldSource("femic", "ws3", "TSA24", femicUnitsFile = modUnits), "has no FEMIC curves")
+})
+
+test_that("global.R checks .yieldSource before setupProject() and the FEMIC unit after it", {
+  lines <- readLines(testthat::test_path("..", "..", "global.R"))
+  setup <- grep("SpaDES.project::setupProject\\(", lines)[1]
+  early <- grep("^checkYieldSource\\(\\.yieldSource, \\.planner\\)$", lines)
+  expect_length(early, 1)
+  expect_lt(early, setup)
+  expect_lt(grep('^if \\(!exists\\("\\.yieldSource"\\)\\) \\.yieldSource <- "landr"$', lines), early)
+  late <- grep("^checkYieldSource\\(\\.yieldSource, out\\$\\.planner, out\\$\\.unit,", lines)
+  expect_length(late, 1)
+  expect_gt(late, setup)
+  expect_lt(late, grep("simInit2\\(", lines)[1])
+  expect_match(lines[late + 1], 'file.path(out$paths$modulePath, "yieldCurves_FEMIC", "data", "femicUnits.csv")', fixed = TRUE)
+  ## the manifest records it
+  expect_length(grep("^  runSettings\\$yieldSource <- \\.yieldSource", lines), 1)
+})
+
+test_that("global.R's module list, init order and parameters under each .yieldSource", {
+  source(testthat::test_path("helper-moduleList.R"), local = TRUE)
+  for (fire in c("none", "scfm")) {
+    ## landr: the module list as before (fixture), whatever the default
+    landr <- globalModuleList(fire, "ws3", "landr")
+    expect_identical(globalModuleList(fire, "ws3"), landr)
+    femic <- globalModuleList(fire, "ws3", "femic")
+    yt <- grep("^AllenLarocque/biomass_yieldTablesWS3@", landr)
+    expect_length(yt, 1)
+    expect_identical(femic[-yt], landr[-yt])  # only the curve module differs, at the same place
+    expect_identical(femic[yt], "AllenLarocque/yieldCurves_FEMIC@da3fc3a7dccfc6b542b809cdca9654a48ef3c652")
+    expect_false(any(grepl("biomass_yieldTablesWS3", femic)))
+    ## the simple planner's list does not depend on it
+    expect_identical(globalModuleList(fire, "simple", "femic"), globalModuleList(fire, "simple", "landr"))
+    ## init order: yieldCurves_FEMIC after Biomass_core (pixelGroupMap, cohortData) and before
+    ## standInventory_LandR (which uses its standClassifier); landr's order without it
+    lo <- globalLoadOrder(fire, "ws3", "femic")
+    expect_gt(match("yieldCurves_FEMIC", lo), match("Biomass_core", lo))
+    expect_lt(match("yieldCurves_FEMIC", lo), match("standInventory_LandR", lo))
+    expect_identical(setdiff(lo, "yieldCurves_FEMIC"),
+                     setdiff(globalLoadOrder(fire, "ws3", "landr"), "biomass_yieldTablesWS3"))
+  }
+  ## parameters: femic gives yieldCurves_FEMIC its unit and the unmanaged curves; standInventory_LandR
+  ## classifies (with the supplied classifier), ws3 reads the yieldCurves table with fallbacks; the
+  ## parameters of the other modules are those of landr
+  pl <- globalParams("none", "ws3", "landr")
+  pf <- globalParams("none", "ws3", "femic")
+  expect_false("yieldCurves_FEMIC" %in% names(pl))
+  expect_true("biomass_yieldTablesWS3" %in% names(pl))
+  expect_false("biomass_yieldTablesWS3" %in% names(pf))
+  expect_identical(pf$yieldCurves_FEMIC, list(femicUnit = "40", curveSet = "unmanaged"))
+  expect_true(pf$standInventory_LandR$classifyStands)
+  expect_identical(pf$biomass_ws3Harvest$curveSource, "yieldCurves")
+  expect_identical(pf$biomass_ws3Harvest$missingCurveAction, "fallback")
+  common <- setdiff(names(pl), "biomass_yieldTablesWS3")
+  expect_identical(pf[common], pl[common])
+  expect_setequal(names(pf), c(common, "yieldCurves_FEMIC"))
 })
 
 test_that("checkWs3Version() accepts the required ws3 and stops on another version", {

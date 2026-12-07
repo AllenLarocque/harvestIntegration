@@ -37,13 +37,60 @@ runOutputPath <- function(unit, harvestType, rotationAge, prescription, rep, roo
 }
 
 ## The harvest planner's modules, pinned by commit, for the `.planner` setting: "simple" is
-## simpleHarvestPlanning; "ws3" is biomass_ws3Harvest (the ws3 plan, as planned rows) with
-## biomass_yieldTablesWS3 (its yield curves). Stops on any other value.
-plannerModules <- function(planner) {
+## simpleHarvestPlanning; "ws3" is biomass_ws3Harvest (the ws3 plan, as planned rows) with its yield
+## curves, from the `.yieldSource` setting (checkYieldSource()): biomass_yieldTablesWS3 (LandR's
+## curves, "landr", the default) or yieldCurves_FEMIC (FEMIC's curves and stand classifier, "femic").
+## Stops on any other value.
+plannerModules <- function(planner, yieldSource = "landr") {
   switch(checkPlanner(planner),
          simple = "AllenLarocque/simpleHarvestPlanning@de3a1ac26d57f6b3fd26bbfea1a8776b8b448641",
-         ws3 = c("AllenLarocque/biomass_yieldTablesWS3@30180881161d2a5bc29a4d5d0c83e5961eb3bab1",
-                 "AllenLarocque/biomass_ws3Harvest@3496cf32ba76360c7d9bb98b5e849fba8887a8a5"))
+         ws3 = c(yieldSourceModule(yieldSource),
+                 "AllenLarocque/biomass_ws3Harvest@d5611b9299f122defe6f817b0ae630a8e0964b5a"))
+}
+
+## The yield-curve module of the ws3 planner, pinned by commit, for `.yieldSource`
+yieldSourceModule <- function(yieldSource) {
+  switch(checkYieldSourceValue(yieldSource),
+         landr = "AllenLarocque/biomass_yieldTablesWS3@c09af2c44b6f80692a5700a789860e4116b1672c",
+         femic = "AllenLarocque/yieldCurves_FEMIC@da3fc3a7dccfc6b542b809cdca9654a48ef3c652")
+}
+
+checkYieldSourceValue <- function(yieldSource) {
+  if (length(yieldSource) != 1L || is.na(yieldSource) || !yieldSource %in% c("landr", "femic"))
+    stop('.yieldSource must be "landr" or "femic", got ', deparse(yieldSource), call. = FALSE)
+  yieldSource
+}
+
+## The FEMIC unit (yieldCurves_FEMIC's femicUnit) of a `.unit`: the number of a Timber Supply Area
+## as written ("TSA40" -> "40"); NA for any other unit (e.g. a Tree Farm Licence), which FEMIC does
+## not model
+femicUnitOf <- function(unit) {
+  if (length(unit) == 1L && !is.na(unit) && grepl("^TSA[0-9]+$", unit)) sub("^TSA", "", unit)
+  else NA_character_
+}
+
+## Stops on a `.yieldSource` the run cannot honour: it must be "landr" or "femic"; "femic" needs
+## `.planner = "ws3"` (the simple planner reads no yield curves) and, when `femicUnitsFile` is given
+## (yieldCurves_FEMIC's data/femicUnits.csv, in the module folder setupProject() checks out), a
+## `.unit` whose FEMIC unit is listed there. global.R calls it before setupProject() without the
+## file, and after it with the file.
+checkYieldSource <- function(yieldSource, planner, unit = NULL, femicUnitsFile = NULL) {
+  if (checkYieldSourceValue(yieldSource) != "femic") return(invisible(TRUE))
+  if (checkPlanner(planner) != "ws3")
+    stop('.yieldSource "femic" needs .planner = "ws3" (the simple planner reads no yield curves), got ',
+         deparse(planner), call. = FALSE)
+  if (!is.null(femicUnitsFile)) {
+    if (!file.exists(femicUnitsFile))
+      stop("yieldCurves_FEMIC's unit list ", femicUnitsFile, " is missing: is the module checked out?",
+           call. = FALSE)
+    known <- as.character(utils::read.csv(femicUnitsFile, colClasses = "character")$unit)
+    fu <- femicUnitOf(unit)
+    if (is.na(fu) || !fu %in% known)
+      stop('.yieldSource "femic": .unit ', deparse(unit), " has no FEMIC curves (FEMIC unit ", fu,
+           "); the units listed in yieldCurves_FEMIC's data/femicUnits.csv are TSA ",
+           paste(known, collapse = ", TSA "), call. = FALSE)
+  }
+  invisible(TRUE)
 }
 
 ## The planner's first event of the simulation years, as spades(events = list(.stopBefore = ))
@@ -74,7 +121,7 @@ checkWs3Version <- function(version = ws3Version) {
 ## The integrationSchemas version the commit pinned in global.R's `packages` installs. A module pinned
 ## to an older integrationSchemas commit in its reqdPkgs can make setupProject() install that one
 ## instead, so global.R checks the installed version after setupProject() (checkPackageVersion()).
-integrationSchemasVersion <- "0.4.2"
+integrationSchemasVersion <- "0.5.0"
 
 ## Stops unless the installed version of package `pkg` (the first on `lib.loc`) is `version`, naming both
 checkPackageVersion <- function(pkg, version, lib.loc = .libPaths()) {

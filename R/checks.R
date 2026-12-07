@@ -9,7 +9,8 @@
 ## <outputPath>/runManifest.dcf (a text file in R's DCF format, read with read.dcf()) records the run
 ## that wrote the folder: status ("running" while the simulation runs, "completed" after it has
 ## finished), startYear, endYear, the start and completion times and the run's settings, seed
-## included. global.R writes it; the checks below read only the years it records as completed, so
+## included (and yieldSource, the ws3 planner's yield curves, which the output folder name does not
+## show, as .planner and .fire do not). global.R writes it; the checks below read only the years it records as completed, so
 ## yearly files left from another run in the same folder are never mixed into a result.
 
 runManifestFile <- function(outputPath) file.path(outputPath, "runManifest.dcf")
