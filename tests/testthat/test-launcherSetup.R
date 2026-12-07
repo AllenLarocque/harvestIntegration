@@ -46,7 +46,7 @@ test_that("plannerModules() takes the ws3 planner's curves from .yieldSource; la
   expect_identical(plannerModules("ws3"), plannerModules("ws3", "landr"))
   femic <- plannerModules("ws3", "femic")
   expect_length(femic, 2)
-  expect_identical(femic[1], "AllenLarocque/yieldCurves_FEMIC@da3fc3a7dccfc6b542b809cdca9654a48ef3c652")
+  expect_identical(femic[1], "AllenLarocque/yieldCurves_FEMIC@2eec05ad2606786db9c7080e97256dba757155c4")
   expect_identical(femic[2], plannerModules("ws3")[2])  # the same biomass_ws3Harvest
   expect_identical(plannerModules("simple", "landr"), plannerModules("simple"))
   for (bad in list("FEMIC", NA_character_, c("landr", "femic"), character(0)))
@@ -139,7 +139,7 @@ test_that("global.R's module list, init order and parameters under each .yieldSo
     yt <- grep("^AllenLarocque/biomass_yieldTablesWS3@", landr)
     expect_length(yt, 1)
     expect_identical(femic[-yt], landr[-yt])  # only the curve module differs, at the same place
-    expect_identical(femic[yt], "AllenLarocque/yieldCurves_FEMIC@da3fc3a7dccfc6b542b809cdca9654a48ef3c652")
+    expect_identical(femic[yt], "AllenLarocque/yieldCurves_FEMIC@2eec05ad2606786db9c7080e97256dba757155c4")
     expect_false(any(grepl("biomass_yieldTablesWS3", femic)))
     ## the simple planner's list does not depend on it
     expect_identical(globalModuleList(fire, "simple", "femic"), globalModuleList(fire, "simple", "landr"))
