@@ -42,8 +42,8 @@ runOutputPath <- function(unit, harvestType, rotationAge, prescription, rep, roo
 plannerModules <- function(planner) {
   switch(checkPlanner(planner),
          simple = "AllenLarocque/simpleHarvestPlanning@de3a1ac26d57f6b3fd26bbfea1a8776b8b448641",
-         ws3 = c("AllenLarocque/biomass_yieldTablesWS3@deb644cf6d789dde83c89b132d73d5f8113b0abf",
-                 "AllenLarocque/biomass_ws3Harvest@fabeb73127df80102bf0863a84f0a48cf3a1dced"))
+         ws3 = c("AllenLarocque/biomass_yieldTablesWS3@90f9999cadec567334ba45c153495a8483a18ebf",
+                 "AllenLarocque/biomass_ws3Harvest@fe0b34a0883eb8493b479c47c153a84920c21501"))
 }
 
 ## The planner's first event of the simulation years, as spades(events = list(.stopBefore = ))
@@ -74,7 +74,7 @@ checkWs3Version <- function(version = ws3Version) {
 ## The integrationSchemas version the commit pinned in global.R's `packages` installs. A module pinned
 ## to an older integrationSchemas commit in its reqdPkgs can make setupProject() install that one
 ## instead, so global.R checks the installed version after setupProject() (checkPackageVersion()).
-integrationSchemasVersion <- "0.3.0"
+integrationSchemasVersion <- "0.4.1"
 
 ## Stops unless the installed version of package `pkg` (the first on `lib.loc`) is `version`, naming both
 checkPackageVersion <- function(pkg, version, lib.loc = .libPaths()) {
