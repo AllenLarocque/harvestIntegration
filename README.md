@@ -200,12 +200,14 @@ With `.yieldSource <- "femic"` (ws3 planner only), `global.R` replaces `biomass_
 UBC FRESH Lab's FEMIC model-input bundle for the unit (at a pinned commit, downloaded with
 `prepInputs()`): one net merchantable volume curve (m³/ha, 12.5 cm+ utilisation) per FEMIC analysis
 unit, from VDYP7 (natural stands) for all stands. The module also supplies the stand classifier
-that `standInventory_LandR` (`classifyStands = TRUE`) then uses: each stand's analysis unit is its
-BEC zone and site-index level (L, M, H) from BC's Vegetation Resources Inventory (static), with its
-leading species (and second species in mixed stands) from the LandR cohorts at each
-classification, so a stand's curve follows succession. Strata FEMIC has no curve for get a curve
-by FEMIC's fallback rule (`curveFallbacks`; `biomass_ws3Harvest` keeps
-`missingCurveAction = "fallback"`), listed in `missingCurves_year<YYYY>.csv`. Before the run,
+that `standInventory_LandR` (`classifyStands = TRUE`) then uses: each stand's analysis unit combines its
+BEC zone and site index from BC's Vegetation Resources Inventory (static) with its leading species
+(and second species in mixed stands) from the LandR cohorts at each classification, so a stand's
+curve follows succession; the site-index level (L, M, H) is recomputed each year over the current
+pixels of each stratum. This approximates FEMIC's own assignment, which uses VRI species and
+stand-weighted bands. Strata FEMIC has no curve for get a curve by the module's zone-first fallback
+rule (`curveFallbacks`; `biomass_ws3Harvest` keeps `missingCurveAction = "fallback"`), listed in
+`missingCurves_year<YYYY>.csv`; on TSA 40 about 18 % of the forest needs a fallback curve. Before the run,
 `checkYieldSource()` (`R/launcherSetup.R`) stops on `"femic"` with the simple planner, and, after
 `setupProject()`, on a unit not listed in the module's `data/femicUnits.csv`. With `"landr"` (the
 default), the module names, their order and the parameters `global.R` gives them are those of
