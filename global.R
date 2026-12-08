@@ -6,7 +6,8 @@
 ## shared THLB and harvest constraints (harvestConstraints_BC, built once at init). The planner is
 ## set by `.planner`: "simple" (simpleHarvestPlanning, a Hanzlik cut each year) or "ws3"
 ## (biomass_ws3Harvest: the ws3 optimiser, in Python through reticulate, plans every 10 years from
-## the yield curves of biomass_yieldTablesWS3, or of yieldCurves_FEMIC with `.yieldSource = "femic"`;
+## the yield curves of biomass_yieldTablesWS3, or of yieldCurves_FEMIC with `.yieldSource = "femic"`, or
+## of yieldCurves_RSYC with `.yieldSource = "rsyc"`;
 ## each year's slice of the plan becomes planned rows).
 ##
 ## Run from this folder: Rscript global.R. Set `doRun <- FALSE` first to stop after setupProject().
@@ -38,8 +39,9 @@ checkPlanner(.planner)
 ## biomass_yieldTablesWS3, LandR's curves by species, site quality and ecoregion, with LandR's stand
 ## classes) or "femic" (yieldCurves_FEMIC: the BC planners' FEMIC curves of the unit, VDYP7 natural
 ## stands, with FEMIC's analysis units as stand classes; ws3 planner and units listed in its
-## data/femicUnits.csv only). Set here, as .planner is; recorded in the run manifest, not in the
-## output folder name.
+## data/femicUnits.csv only) or "rsyc" (yieldCurves_RSYC: RSYC's national remote-sensing curves by
+## ecodistrict and leading species, with those as stand classes; ws3 planner only, any unit). Set
+## here, as .planner is; recorded in the run manifest, not in the output folder name.
 if (!exists(".yieldSource")) .yieldSource <- "landr"
 checkYieldSource(.yieldSource, .planner)
 ## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the newest
@@ -176,7 +178,8 @@ out <- SpaDES.project::setupProject(
                                  includeDeferrals = .includeDeferrals),
     ## stratum and curveID in the stand inventory (the module's default since 0.3.0 leaves them NA);
     ## biomass_ws3Harvest's curveSource = "yieldCurves" reads curveID. With .yieldSource "femic", the
-    ## standClassifier of yieldCurves_FEMIC classifies them (FEMIC analysis units; siteQualityBins unused)
+    ## standClassifier of yieldCurves_FEMIC classifies them (FEMIC analysis units; siteQualityBins unused);
+    ## with "rsyc", that of yieldCurves_RSYC (ecodistrict x leading species; siteQualityBins unused)
     standInventory_LandR = list(classifyStands = TRUE, siteQualityBins = siteQualityBins),
     simpleHarvestPlanning = list(hanzlik = TRUE, harvestType = .harvestType, rotationAge = .rotationAge,
                                  harvestPriority = 2.5,        # before apply (3) and replant (3.5), before growth (5, 6)
@@ -193,6 +196,12 @@ out <- SpaDES.project::setupProject(
     ## not cached: its init returns functions (the stand classifier, the fallbacks) that must not come
     ## back from a cache; the slow VRI site layers have their own Cache() inside the module
     yieldCurves_FEMIC = list(.useCache = FALSE, femicUnit = femicUnitOf(.unit), curveSet = "unmanaged"),
+    ## .yieldSource "rsyc": RSYC's national curves for every ecodistrict of the study area x LandR
+    ## species, total volume converted to merchantable with Boudewyn's Table 14 rows of the
+    ## jurisdiction (the units here are BC management units); with its curveFallbacks for species
+    ## without a published curve (e.g. planted later). Not cached, as yieldCurves_FEMIC (its init
+    ## returns functions); it caches the ecodistrict rasterisation and the curves inside
+    yieldCurves_RSYC = list(.useCache = FALSE, jurisdiction = "BC"),
     biomass_ws3Harvest = list(.useCache = FALSE,
                               ws3BaseYear = as.integer(startYear), # ws3's period 0
                               curveSource = "yieldCurves",         # development types from standInventory$curveID, curves from the shared yieldCurves table
@@ -287,12 +296,13 @@ if (out$.planner == "ws3") {
 ## preparation inits before Biomass_borealDataPrep (fireSenseDataPrepModules, R/fire.R); in the other
 ## settings these modules are absent, so their order is as before. yieldCurves_FEMIC (.yieldSource
 ## "femic") inits after Biomass_core (it reads pixelGroupMap and checks cohortData's species) and before
-## standInventory_LandR, which uses the standClassifier it creates; absent with "landr".
+## standInventory_LandR, which uses the standClassifier it creates; absent with "landr". yieldCurves_RSYC
+## (.yieldSource "rsyc") takes the same place, for the same reasons (it reads pixelGroupMap and species).
 initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData", fireSenseDataPrepModules,
                "Biomass_borealDataPrep",
                "Biomass_speciesParameters", "Biomass_core", "Biomass_yieldTables", "harvestConstraints_BC",
-               "yieldCurves_FEMIC", "standInventory_LandR", "simpleHarvestPlanning", "biomass_yieldTablesWS3",
-               "biomass_ws3Harvest",
+               "yieldCurves_FEMIC", "yieldCurves_RSYC", "standInventory_LandR", "simpleHarvestPlanning",
+               "biomass_yieldTablesWS3", "biomass_ws3Harvest",
                "disturbanceApply_LandR", "regenerate_LandR", fireInitOrder)
 out$loadOrder <- union(intersect(initOrder, unlist(out$modules)), unlist(out$modules))
 

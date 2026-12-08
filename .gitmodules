@@ -76,3 +76,6 @@
 [submodule "modules/yieldCurves_FEMIC"]
 	path = modules/yieldCurves_FEMIC
 	url = https://github.com/AllenLarocque/yieldCurves_FEMIC
+[submodule "modules/yieldCurves_RSYC"]
+	path = modules/yieldCurves_RSYC
+	url = https://github.com/AllenLarocque/yieldCurves_RSYC
