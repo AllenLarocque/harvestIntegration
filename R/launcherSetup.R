@@ -45,14 +45,14 @@ plannerModules <- function(planner, yieldSource = "landr") {
   switch(checkPlanner(planner),
          simple = "AllenLarocque/simpleHarvestPlanning@de3a1ac26d57f6b3fd26bbfea1a8776b8b448641",
          ws3 = c(yieldSourceModule(yieldSource),
-                 "AllenLarocque/biomass_ws3Harvest@03ae2b4f255f8c9f7418cc3db64e94252956893a"))
+                 "AllenLarocque/biomass_ws3Harvest@c965f76004f54be00e6ba0b062433a6c1708dbac"))
 }
 
 ## The yield-curve module of the ws3 planner, pinned by commit, for `.yieldSource`
 yieldSourceModule <- function(yieldSource) {
   switch(checkYieldSourceValue(yieldSource),
-         landr = "AllenLarocque/biomass_yieldTablesWS3@c09af2c44b6f80692a5700a789860e4116b1672c",
-         femic = "AllenLarocque/yieldCurves_FEMIC@2eec05ad2606786db9c7080e97256dba757155c4")
+         landr = "AllenLarocque/biomass_yieldTablesWS3@c7b4e498436c81b6d2c56f9b94df332c15831974",
+         femic = "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce")
 }
 
 checkYieldSourceValue <- function(yieldSource) {
