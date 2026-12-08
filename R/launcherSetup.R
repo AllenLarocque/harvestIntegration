@@ -39,8 +39,8 @@ runOutputPath <- function(unit, harvestType, rotationAge, prescription, rep, roo
 ## The harvest planner's modules, pinned by commit, for the `.planner` setting: "simple" is
 ## simpleHarvestPlanning; "ws3" is biomass_ws3Harvest (the ws3 plan, as planned rows) with its yield
 ## curves, from the `.yieldSource` setting (checkYieldSource()): biomass_yieldTablesWS3 (LandR's
-## curves, "landr", the default) or yieldCurves_FEMIC (FEMIC's curves and stand classifier, "femic").
-## Stops on any other value.
+## curves, "landr", the default), yieldCurves_FEMIC (FEMIC's curves and stand classifier, "femic") or
+## yieldCurves_RSYC (RSYC's national curves and stand classifier, "rsyc"). Stops on any other value.
 plannerModules <- function(planner, yieldSource = "landr") {
   switch(checkPlanner(planner),
          simple = "AllenLarocque/simpleHarvestPlanning@de3a1ac26d57f6b3fd26bbfea1a8776b8b448641",
@@ -52,12 +52,17 @@ plannerModules <- function(planner, yieldSource = "landr") {
 yieldSourceModule <- function(yieldSource) {
   switch(checkYieldSourceValue(yieldSource),
          landr = "AllenLarocque/biomass_yieldTablesWS3@c7b4e498436c81b6d2c56f9b94df332c15831974",
-         femic = "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce")
+         femic = "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce",
+         rsyc = "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
 }
 
+## The values `.yieldSource` takes
+yieldSourceValues <- c("landr", "femic", "rsyc")
+
 checkYieldSourceValue <- function(yieldSource) {
-  if (length(yieldSource) != 1L || is.na(yieldSource) || !yieldSource %in% c("landr", "femic"))
-    stop('.yieldSource must be "landr" or "femic", got ', deparse(yieldSource), call. = FALSE)
+  if (length(yieldSource) != 1L || is.na(yieldSource) || !yieldSource %in% yieldSourceValues)
+    stop(".yieldSource must be one of ", paste0('"', yieldSourceValues, '"', collapse = ", "),
+         ", got ", deparse(yieldSource), call. = FALSE)
   yieldSource
 }
 
@@ -69,17 +74,18 @@ femicUnitOf <- function(unit) {
   else NA_character_
 }
 
-## Stops on a `.yieldSource` the run cannot honour: it must be "landr" or "femic"; "femic" needs
-## `.planner = "ws3"` (the simple planner reads no yield curves) and, when `modulePath` is given (the
-## module folders after setupProject(), which has checked out yieldCurves_FEMIC), a `.unit` whose FEMIC
-## unit is listed in yieldCurves_FEMIC's data/femicUnits.csv. global.R calls it before setupProject()
-## without the module path, and after it with the path.
+## Stops on a `.yieldSource` the run cannot honour: it must be "landr", "femic" or "rsyc"; "femic"
+## and "rsyc" need `.planner = "ws3"` (the simple planner reads no yield curves). "femic" also needs,
+## when `modulePath` is given (the module folders after setupProject(), which has checked out
+## yieldCurves_FEMIC), a `.unit` whose FEMIC unit is listed in yieldCurves_FEMIC's
+## data/femicUnits.csv. "rsyc" takes any `.unit` (RSYC's curves are national). global.R calls it
+## before setupProject() without the module path, and after it with the path.
 checkYieldSource <- function(yieldSource, planner, unit = NULL, modulePath = NULL) {
-  if (checkYieldSourceValue(yieldSource) != "femic") return(invisible(TRUE))
+  if (checkYieldSourceValue(yieldSource) == "landr") return(invisible(TRUE))
   if (checkPlanner(planner) != "ws3")
-    stop('.yieldSource "femic" needs .planner = "ws3" (the simple planner reads no yield curves), got ',
-         deparse(planner), call. = FALSE)
-  if (!is.null(modulePath)) {
+    stop(".yieldSource ", deparse(yieldSource), ' needs .planner = "ws3" (the simple planner reads no ',
+         "yield curves), got ", deparse(planner), call. = FALSE)
+  if (yieldSource == "femic" && !is.null(modulePath)) {
     femicUnitsFile <- femicUnitsFileOf(modulePath)
     known <- as.character(utils::read.csv(femicUnitsFile, colClasses = "character")$unit)
     fu <- femicUnitOf(unit)

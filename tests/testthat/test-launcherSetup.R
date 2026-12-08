@@ -32,7 +32,8 @@ test_that("plannerModules() and plannerFirstEvent() follow .planner; other value
 test_that("the planner pins match the submodule gitlinks in modules/", {
   root <- normalizePath(testthat::test_path("..", ".."))
   skip_if_not(dir.exists(file.path(root, ".git")) || file.exists(file.path(root, ".git")), "not a git checkout")
-  pins <- unique(c(plannerModules("simple"), plannerModules("ws3"), plannerModules("ws3", "femic")))
+  pins <- unique(c(plannerModules("simple"), plannerModules("ws3"), plannerModules("ws3", "femic"),
+                   plannerModules("ws3", "rsyc")))
   for (pin in pins) {
     mod <- sub("^[^/]+/([^@]+)@.*$", "\\1", pin)
     sha <- sub("^.*@", "", pin)
@@ -48,8 +49,13 @@ test_that("plannerModules() takes the ws3 planner's curves from .yieldSource; la
   expect_length(femic, 2)
   expect_identical(femic[1], "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce")
   expect_identical(femic[2], plannerModules("ws3")[2])  # the same biomass_ws3Harvest
+  rsyc <- plannerModules("ws3", "rsyc")
+  expect_length(rsyc, 2)
+  expect_identical(rsyc[1], "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
+  expect_identical(rsyc[2], plannerModules("ws3")[2])  # the same biomass_ws3Harvest
   expect_identical(plannerModules("simple", "landr"), plannerModules("simple"))
-  for (bad in list("FEMIC", NA_character_, c("landr", "femic"), character(0)))
+  expect_identical(plannerModules("simple", "rsyc"), plannerModules("simple"))
+  for (bad in list("FEMIC", "RSYC", NA_character_, c("landr", "femic"), c("landr", "rsyc"), character(0)))
     expect_error(plannerModules("ws3", bad), ".yieldSource must be")
 })
 
@@ -67,7 +73,7 @@ test_that("checkYieldSource(): femic needs the ws3 planner and a unit in yieldCu
   expect_true(checkYieldSource("femic", "ws3"))  # before setupProject(): no module path yet
   expect_error(checkYieldSource("femic", "simple"), '.yieldSource "femic" needs .planner = "ws3"')
   expect_error(checkYieldSource("femic", "simple", "TSA40"), '.planner = "ws3"')
-  expect_error(checkYieldSource("FEMIC", "ws3"), '.yieldSource must be "landr" or "femic"')
+  expect_error(checkYieldSource("FEMIC", "ws3"), '.yieldSource must be one of "landr", "femic", "rsyc"')
   expect_error(checkYieldSource(NA_character_, "ws3"), ".yieldSource must be")
   expect_error(checkYieldSource("femic", "WS3"), ".planner must be")
   ## a module folder like the module's, with its unit list
@@ -106,9 +112,23 @@ test_that("checkYieldSource(): femic needs the ws3 planner and a unit in yieldCu
   expect_error(checkYieldSource("femic", "ws3", "TSA24", modulePath = root), "has no FEMIC curves")
 })
 
+test_that("checkYieldSource(): rsyc needs the ws3 planner and takes any unit", {
+  expect_true(checkYieldSource("rsyc", "ws3"))  # before setupProject()
+  expect_error(checkYieldSource("rsyc", "simple"), '.yieldSource "rsyc" needs .planner = "ws3"')
+  expect_error(checkYieldSource("rsyc", "simple", "TSA40", modulePath = tempfile()), '.planner = "ws3"')
+  expect_error(checkYieldSource("RSYC", "ws3"), ".yieldSource must be one of")
+  expect_error(checkYieldSource("rsyc", "WS3"), ".planner must be")
+  ## after setupProject(): no unit list to check (RSYC is national), and none is read, so a module
+  ## path without yieldCurves_FEMIC (or with nothing at all) is fine
+  for (u in c("TSA40", "TSA24", "TFL48"))
+    expect_true(checkYieldSource("rsyc", "ws3", u, modulePath = tempfile()))
+})
+
 test_that("the manifest's yieldSource is the ws3 planner's curve source, NA for the simple planner", {
   expect_identical(manifestYieldSource("landr", "ws3"), "landr")
   expect_identical(manifestYieldSource("femic", "ws3"), "femic")
+  expect_identical(manifestYieldSource("rsyc", "ws3"), "rsyc")
+  expect_identical(manifestYieldSource("rsyc", "simple"), NA_character_)
   expect_identical(manifestYieldSource("landr", "simple"), NA_character_)
   expect_error(manifestYieldSource("x", "ws3"), ".yieldSource must be")
 })
@@ -150,6 +170,16 @@ test_that("global.R's module list, init order and parameters under each .yieldSo
     expect_lt(match("yieldCurves_FEMIC", lo), match("standInventory_LandR", lo))
     expect_identical(setdiff(lo, "yieldCurves_FEMIC"),
                      setdiff(globalLoadOrder(fire, "ws3", "landr"), "biomass_yieldTablesWS3"))
+    ## rsyc: yieldCurves_RSYC in place of biomass_yieldTablesWS3, with the same init order as FEMIC's
+    rsyc <- globalModuleList(fire, "ws3", "rsyc")
+    expect_identical(rsyc[-yt], landr[-yt])
+    expect_identical(rsyc[yt], "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
+    expect_false(any(grepl("biomass_yieldTablesWS3|yieldCurves_FEMIC", rsyc)))
+    expect_identical(globalModuleList(fire, "simple", "rsyc"), globalModuleList(fire, "simple", "landr"))
+    lr <- globalLoadOrder(fire, "ws3", "rsyc")
+    expect_gt(match("yieldCurves_RSYC", lr), match("Biomass_core", lr))
+    expect_lt(match("yieldCurves_RSYC", lr), match("standInventory_LandR", lr))
+    expect_identical(sub("yieldCurves_RSYC", "yieldCurves_FEMIC", lr, fixed = TRUE), lo)
   }
   ## parameters: femic gives yieldCurves_FEMIC its unit and the unmanaged curves; standInventory_LandR
   ## classifies (with the supplied classifier), ws3 reads the yieldCurves table with fallbacks; the
@@ -166,6 +196,16 @@ test_that("global.R's module list, init order and parameters under each .yieldSo
   common <- setdiff(names(pl), "biomass_yieldTablesWS3")
   expect_identical(pf[common], pl[common])
   expect_setequal(names(pf), c(common, "yieldCurves_FEMIC"))
+  ## rsyc: yieldCurves_RSYC with BC's Table 14 rows, uncached init; the rest as femic's
+  pr <- globalParams("none", "ws3", "rsyc")
+  expect_false("yieldCurves_RSYC" %in% names(pl))
+  expect_false("yieldCurves_RSYC" %in% names(pf))
+  expect_false(any(c("biomass_yieldTablesWS3", "yieldCurves_FEMIC") %in% names(pr)))
+  expect_identical(pr$yieldCurves_RSYC, list(.useCache = FALSE, jurisdiction = "BC"))
+  expect_identical(pr[common], pl[common])
+  expect_setequal(names(pr), c(common, "yieldCurves_RSYC"))
+  ## any unit (RSYC is national): a unit FEMIC does not model gives the same parameters
+  expect_identical(globalParams("none", "ws3", "rsyc", unit = "TFL48")$yieldCurves_RSYC, pr$yieldCurves_RSYC)
 })
 
 test_that("checkWs3Version() accepts the required ws3 and stops on another version", {

@@ -76,7 +76,7 @@ The settings are the `defaultDots` in `global.R`:
 | `.includeDeferrals` | `FALSE` | `TRUE` adds the old-growth priority deferral areas as no-harvest zones (a scenario; not in the base case) |
 | `.prescription` | `NA` | regeneration prescription of harvested pixels (`NA` = `"natural"`) |
 | `.planner` | `"simple"` | harvest planner: `"simple"` (`simpleHarvestPlanning`) or `"ws3"` (`biomass_ws3Harvest` with `biomass_yieldTablesWS3`); set near the top of `global.R`, not in `defaultDots`, because the module list depends on it |
-| `.yieldSource` | `"landr"` | yield curves of the ws3 planner: `"landr"` (`biomass_yieldTablesWS3`, LandR's curves) or `"femic"` (`yieldCurves_FEMIC`, the unit's FEMIC curves; see [FEMIC yield curves](#femic-yield-curves)); `"femic"` needs `.planner = "ws3"` and a unit listed in the module's `data/femicUnits.csv` (TSA 40 for now), otherwise the run stops; recorded in the run manifest (`yieldSource`, `NA` for the simple planner); set near the top of `global.R`, as `.planner` is |
+| `.yieldSource` | `"landr"` | yield curves of the ws3 planner: `"landr"` (`biomass_yieldTablesWS3`, LandR's curves), `"femic"` (`yieldCurves_FEMIC`, the unit's FEMIC curves; see [FEMIC yield curves](#femic-yield-curves)) or `"rsyc"` (`yieldCurves_RSYC`, RSYC's national curves; see [RSYC yield curves](#rsyc-yield-curves)); `"femic"` needs `.planner = "ws3"` and a unit listed in the module's `data/femicUnits.csv` (TSA 40 for now), `"rsyc"` needs `.planner = "ws3"` (any unit; where Boudewyn's Table 14 lacks a jurisdiction × ecozone × genus, yieldCurves_RSYC converts with the group's generic genus, and stops at init only when that row is missing too, see [RSYC yield curves](#rsyc-yield-curves)), otherwise the run stops; recorded in the run manifest (`yieldSource`, `NA` for the simple planner); set near the top of `global.R`, as `.planner` is |
 | `.harvestAreaTarget` | `NA` | harvested area per year in true ha, for either planner (see [A common harvested area](#a-common-harvested-area)); `NA` keeps each planner's own harvest level |
 | `.fire` | `"none"` | fire: `"none"`, `"scfm"` or `"fireSense"` (configured, needs its own package library, not yet run: see docs/fire.md) (scfm burns; the burned cells become applied wildfire rows, lose their cohorts and regenerate by LandR's serotiny and resprouting, in the fire year; see [docs/fire.md](docs/fire.md)); set near the top of `global.R`, as `.planner` is |
 | `.climate` | `"projected"` | climate of a fireSense run: `"projected"` (each year its own year of canClimateData's projection, CNRM-ESM2-1 SSP3-7.0) or `"historical"` (each year an observed year drawn from the fit years 1986–2024, seeded by `.seed`; the fire regime of the fitting period, comparable with scfm). `.fire = "fireSense"` only; see [docs/fire.md](docs/fire.md#climate-climate); set near the top of `global.R` |
@@ -187,7 +187,7 @@ Two settings keep ws3 runs reproducible and correct:
   read only when Python starts, so `global.R` stops (`checkPythonHashSeed()`) if Python is already
   running in the session without it (e.g. a second `source("global.R")`): start a fresh R session.
 - The inits of `biomass_ws3Harvest` and `biomass_yieldTablesWS3` are not cached (`.useCache = FALSE`;
-  nor is `yieldCurves_FEMIC`'s, see [FEMIC yield curves](#femic-yield-curves)): `biomass_ws3Harvest`'s init
+  nor are `yieldCurves_FEMIC`'s and `yieldCurves_RSYC`'s, see [FEMIC yield curves](#femic-yield-curves)): `biomass_ws3Harvest`'s init
   makes the ws3 model, a Python object that a cached init cannot restore (the plan then fails with
   `'NoneType' object has no attribute 'dtypes'`), and `biomass_yieldTablesWS3`'s init loads its
   lookup tables into the R session. Both take about a second.
@@ -223,6 +223,51 @@ The FEMIC curves are derived datasets by UBC FRESH Lab (FEMIC instance repositor
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); they, and the VRI site layers, contain
 information licensed under the
 [Open Government Licence – British Columbia](https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc).
+
+#### RSYC yield curves
+
+With `.yieldSource <- "rsyc"` (ws3 planner only, any unit), `global.R` replaces
+`biomass_yieldTablesWS3` by `yieldCurves_RSYC` (pinned; submodule in `modules/`), with
+`jurisdiction = "BC"` (the units here are BC management units). Its curves are
+[RSYC](https://ptompalski.github.io/RSYC/)'s national remote-sensing yield curves for Canada
+(Tompalski et al.; CRAN package RSYC 0.2.0, model release `v20260923`; module yieldCurves_RSYC 0.2.1), installed into the project
+library by `setupProject()` from the module's `reqdPkgs`, with CanadaForestAllometry (pinned commit)
+for the conversion. The module builds one curve for every RSYC ecodistrict of the study area × every
+LandR species: aboveground biomass and total volume from RSYC (the finest national curve RSYC has:
+the species at the ecodistrict, ecoregion, ecoprovince or ecozone; else its conifer or broadleaf group
+curve; else RSYC's generic curve), converted to merchantable volume with Boudewyn et al. (2007)
+Table 14 for BC, the ecodistrict's ecozone and a genus: the species' own genus for species and
+generic curves, Boudewyn's generic genera `GENC` (conifer) or `GENH` (broadleaf) for group curves;
+ages 0–300, held at the age-150
+value beyond RSYC's fitted range. Which RSYC curve each curve came from is written to
+`rsycCurveProvenance.csv` in the output folder. The module also supplies the stand classifier that
+`standInventory_LandR` (`classifyStands = TRUE`) uses: each pixel's ecodistrict (from RSYC's boundary
+file, downloaded once with `prepInputs()`, largest overlap) with the stand's leading species from
+the LandR cohorts at each classification, so a stand's curve follows succession (curveID
+`RSYC|<ecodistrict>|<species>`). A species without a published curve (e.g. one planted later)
+gets the curve of a species of the same group in the same ecodistrict if one is published,
+otherwise a curve by ws3's generic fallback rule (`curveFallbacks`, then `resolveCurves()`'s generic
+rule; `biomass_ws3Harvest` keeps `missingCurveAction = "fallback"`), listed in
+`missingCurves_year<YYYY>.csv`. On TSA 40 (13 ecodistricts, 7 species) all 91 curves are RSYC
+species curves (79 % at the ecodistrict, covering 99.6 % of the stand area), and no stand needed a
+fallback in 2025–2035. Before the run, `checkYieldSource()` stops on `"rsyc"` with the
+simple planner. Any unit is accepted. Where Boudewyn's Table 14 has no row for the jurisdiction ×
+ecozone × genus of a curve, yieldCurves_RSYC converts that curve with the generic genus of the
+species' group for the same jurisdiction and ecozone (`GENC` for conifers, `GENH` for broadleaves),
+and records it in `rsycCurveProvenance.csv` (column `conversionGenus`) and in the curve's
+`conversion`. It stops at init, naming the combinations, only when that generic row is missing too
+(e.g. AB ecozone 14 THUJ and TSUG, AB ecozone 6 THUJ, NT and YT ecozone 12 TSUG). In BC no
+combination reached by RSYC's national curves lacks a row; none is reached on TSA 40. `yieldCurves_RSYC`'s init is not cached (`.useCache = FALSE` in `global.R`), for the
+same reason as `yieldCurves_FEMIC`'s; the module caches the ecodistrict rasterisation and the curves
+itself. See the [yieldCurves_RSYC README](https://github.com/AllenLarocque/yieldCurves_RSYC) for the
+details.
+
+The yield curves are RSYC's, by Piotr Tompalski and colleagues at Natural Resources Canada, Canadian
+Forest Service (R package RSYC, GPL (>= 3)); please cite RSYC and Tompalski et al. when using them.
+The total-to-merchantable conversion is Boudewyn et al. (2007), Appendix 6 Table 14, as implemented
+in CanadaForestAllometry (LGPL (>= 3)). RSYC's ecological strata are those of the National
+Ecological Framework for Canada. Contains information licensed under the
+[Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 
 ### A common harvested area
 
@@ -886,6 +931,7 @@ Modules are git submodules in `modules/`, each pinned to a commit (`useGit = "su
 | `simpleHarvestPlanning` | AllenLarocque | plan (`.planner = "simple"`) |
 | `biomass_yieldTablesWS3` | AllenLarocque | ws3 yield curves (`.planner = "ws3"`, `.yieldSource = "landr"`) |
 | `yieldCurves_FEMIC` | AllenLarocque | ws3 yield curves and stand classifier from FEMIC (`.planner = "ws3"`, `.yieldSource = "femic"`) |
+| `yieldCurves_RSYC` | AllenLarocque | ws3 yield curves and stand classifier from RSYC (`.planner = "ws3"`, `.yieldSource = "rsyc"`) |
 | `biomass_ws3Harvest` | AllenLarocque | plan with ws3 (`.planner = "ws3"`) |
 | `disturbanceApply_LandR` | AllenLarocque | apply |
 | `regenerate_LandR` | AllenLarocque | replant |
