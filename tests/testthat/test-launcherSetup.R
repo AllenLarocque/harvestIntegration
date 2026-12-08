@@ -51,7 +51,7 @@ test_that("plannerModules() takes the ws3 planner's curves from .yieldSource; la
   expect_identical(femic[2], plannerModules("ws3")[2])  # the same biomass_ws3Harvest
   rsyc <- plannerModules("ws3", "rsyc")
   expect_length(rsyc, 2)
-  expect_identical(rsyc[1], "AllenLarocque/yieldCurves_RSYC@9bc2bac3ff2c8b36032540ca64f7be61ec635dda")
+  expect_identical(rsyc[1], "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
   expect_identical(rsyc[2], plannerModules("ws3")[2])  # the same biomass_ws3Harvest
   expect_identical(plannerModules("simple", "landr"), plannerModules("simple"))
   expect_identical(plannerModules("simple", "rsyc"), plannerModules("simple"))
@@ -173,7 +173,7 @@ test_that("global.R's module list, init order and parameters under each .yieldSo
     ## rsyc: yieldCurves_RSYC in place of biomass_yieldTablesWS3, with the same init order as FEMIC's
     rsyc <- globalModuleList(fire, "ws3", "rsyc")
     expect_identical(rsyc[-yt], landr[-yt])
-    expect_identical(rsyc[yt], "AllenLarocque/yieldCurves_RSYC@9bc2bac3ff2c8b36032540ca64f7be61ec635dda")
+    expect_identical(rsyc[yt], "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
     expect_false(any(grepl("biomass_yieldTablesWS3|yieldCurves_FEMIC", rsyc)))
     expect_identical(globalModuleList(fire, "simple", "rsyc"), globalModuleList(fire, "simple", "landr"))
     lr <- globalLoadOrder(fire, "ws3", "rsyc")

@@ -53,7 +53,7 @@ yieldSourceModule <- function(yieldSource) {
   switch(checkYieldSourceValue(yieldSource),
          landr = "AllenLarocque/biomass_yieldTablesWS3@c7b4e498436c81b6d2c56f9b94df332c15831974",
          femic = "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce",
-         rsyc = "AllenLarocque/yieldCurves_RSYC@9bc2bac3ff2c8b36032540ca64f7be61ec635dda")
+         rsyc = "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
 }
 
 ## The values `.yieldSource` takes
