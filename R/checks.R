@@ -9,7 +9,8 @@
 ## <outputPath>/runManifest.dcf (a text file in R's DCF format, read with read.dcf()) records the run
 ## that wrote the folder: status ("running" while the simulation runs, "completed" after it has
 ## finished), startYear, endYear, the start and completion times and the run's settings, seed
-## included. global.R writes it; the checks below read only the years it records as completed, so
+## included (and yieldSource, the ws3 planner's yield curves, which the output folder name does not
+## show, as .planner and .fire do not). global.R writes it; the checks below read only the years it records as completed, so
 ## yearly files left from another run in the same folder are never mixed into a result.
 
 runManifestFile <- function(outputPath) file.path(outputPath, "runManifest.dcf")
@@ -18,23 +19,31 @@ runManifestFile <- function(outputPath) file.path(outputPath, "runManifest.dcf")
 ## and massBalanceFire_ only with fire)
 yearlyFilePattern <- "^(planned|applied|massBalance|appliedFire|massBalanceFire)_[0-9]+\\.csv$"
 
-## Before a run: stops if <outputPath>/disturbanceTable/ already holds yearly files (from an earlier
-## or interrupted run), unless `overwrite` is TRUE; then that folder and the run manifest are deleted
-## first. A manifest without yearly files (a run stopped before its first year) is replaced.
+## Before a run: stops if <outputPath>/disturbanceTable/ already holds yearly files, or <outputPath>
+## holds biomass_ws3Harvest's missing-curve reports (missingCurves_year<YYYY>.csv), from an earlier or
+## interrupted run, unless `overwrite` is TRUE; then that folder, those reports and the run manifest
+## are deleted first, so check-run.R never counts an earlier run's reports. A manifest without yearly
+## files (a run stopped before its first year) is replaced.
 prepareRunFolder <- function(outputPath, overwrite = FALSE) {
   if (!(isTRUE(overwrite) || isFALSE(overwrite)))
     stop(".overwrite must be TRUE or FALSE", call. = FALSE)
   dtDir <- file.path(outputPath, "disturbanceTable")
   old <- list.files(dtDir, pattern = yearlyFilePattern)
-  if (length(old) && !overwrite)
-    stop("The output folder ", outputPath, " already holds ", length(old), " yearly file(s) in ",
-         "disturbanceTable/ from an earlier run. Set .overwrite <- TRUE to delete that run's ",
-         "disturbanceTable/ folder and run manifest first, or choose another output folder (e.g. ",
-         "another .rep).", call. = FALSE)
+  oldCurves <- list.files(outputPath, pattern = missingCurvesFilePattern, full.names = TRUE)
+  if ((length(old) || length(oldCurves)) && !overwrite)
+    stop("The output folder ", outputPath, " already holds ", length(old) + length(oldCurves),
+         " yearly file(s) (in disturbanceTable/ and missingCurves_year<YYYY>.csv) from an earlier ",
+         "run. Set .overwrite <- TRUE to delete that run's disturbanceTable/ folder, missing-curve ",
+         "reports and run manifest first, or choose another output folder (e.g. another .rep).",
+         call. = FALSE)
   if (length(old)) unlink(dtDir, recursive = TRUE)
+  if (length(oldCurves)) unlink(oldCurves)
   unlink(runManifestFile(outputPath))
   invisible(outputPath)
 }
+
+## biomass_ws3Harvest's missing-curve reports, in <outputPath>
+missingCurvesFilePattern <- "^missingCurves_year[0-9]+\\.csv$"
 
 ## Writes the manifest of a run that is starting: status "running", startYear and endYear, the start
 ## time and `settings` (a named list of single values, e.g. list(unit = "TSA40", seed = 1L); NA is
@@ -675,4 +684,55 @@ reforestation <- function(outputPath, grid = NULL) {
   ## events summed over the years, per zone (rows are in year order)
   res[, cumEvents := cumsum(events), by = "zone"]
   res[]
+}
+
+## ---- Missing yield curves (ws3 planner) ----
+
+## The missing-curve reports biomass_ws3Harvest writes in <outputPath>, missingCurves_year<YYYY>.csv
+## (one per plan year with a stand whose curveID has no curve: curveID, usedCurveID, reason, area,
+## nStands, exampleStandIDs), for the years of the completed run in the manifest, as one data.table
+## with a `year` column first, in year order; zero rows when there is none. Files of years outside
+## the run (left by another run in the same folder) are ignored, with a message naming them.
+missingCurveReports <- function(outputPath) {
+  runYears <- completedRunYears(outputPath)
+  files <- list.files(outputPath, pattern = missingCurvesFilePattern, full.names = TRUE)
+  years <- as.integer(sub("^missingCurves_year([0-9]+)\\.csv$", "\\1", basename(files)))
+  out <- !years %in% runYears
+  if (any(out))
+    message("Ignored missing-curve reports of years outside the run (", min(runYears), "-",
+            max(runYears), "): ", paste(basename(files[out]), collapse = ", "))
+  files <- files[!out][order(years[!out])]
+  years <- sort(years[!out])
+  cols <- c("curveID", "usedCurveID", "reason", "area", "nStands", "exampleStandIDs")
+  chr <- c("curveID", "usedCurveID", "reason", "exampleStandIDs")
+  one <- function(f, y) {
+    x <- if (is.null(f)) data.table::data.table(curveID = character(0), usedCurveID = character(0),
+                                                reason = character(0), area = numeric(0),
+                                                nStands = integer(0), exampleStandIDs = character(0))
+         else {
+           header <- names(data.table::fread(f, nrows = 0))
+           if (!all(cols %in% header))
+             stop(f, " lacks column(s) ", paste(setdiff(cols, header), collapse = ", "), call. = FALSE)
+           data.table::fread(f, colClasses = list(character = chr))
+         }
+    data.table::data.table(year = rep(as.integer(y), nrow(x)), curveID = as.character(x$curveID),
+                           usedCurveID = as.character(x$usedCurveID), reason = as.character(x$reason),
+                           area = as.numeric(x$area), nStands = as.integer(x$nStands),
+                           exampleStandIDs = as.character(x$exampleStandIDs))
+  }
+  data.table::rbindlist(c(list(one(NULL, integer(0))), Map(one, files, years)))
+}
+
+## Per plan year and reason (in order of appearance): the number of missing curve IDs, the stands that
+## took a fallback (or were skipped) and their area (ha), from missingCurveReports()
+missingCurveSummary <- function(reports) {
+  g <- unique(data.frame(year = reports$year, reason = reports$reason))
+  if (!nrow(g)) return(data.table::data.table(year = integer(0), reason = character(0),
+                                              curves = integer(0), stands = integer(0),
+                                              area_ha = numeric(0)))
+  sel <- lapply(seq_len(nrow(g)), function(i) reports$year == g$year[i] & reports$reason %in% g$reason[i])
+  data.table::data.table(year = g$year, reason = g$reason,
+                         curves = vapply(sel, sum, integer(1)),
+                         stands = vapply(sel, function(k) sum(reports$nStands[k]), integer(1)),
+                         area_ha = vapply(sel, function(k) sum(reports$area[k]), numeric(1)))
 }

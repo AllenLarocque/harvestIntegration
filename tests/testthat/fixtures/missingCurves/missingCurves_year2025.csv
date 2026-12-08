@@ -1,0 +1,4 @@
+curveID,usedCurveID,reason,area,nStands,exampleStandIDs
+Pice_mar|high|1_01,Pice_mar|med|1_01,other site quality,12.5,3,4 7 9
+Pinu_con|low|1_02,Pinu_con|med|1_02,other site quality,4,1,12
+Abie_las|med|1_01,,no curve,2.25,2,15 16

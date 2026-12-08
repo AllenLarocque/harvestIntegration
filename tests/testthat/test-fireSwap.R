@@ -218,6 +218,50 @@ test_that(".climate: 'projected' adds nothing; 'historical' samples observed fit
   expect_identical(checkClimate("projected", "scfm"), "projected")
 })
 
+test_that(".fireMultiplier: 1 adds nothing; another value sets scfmDataPrep's fireMultiplier (scfm only)", {
+  for (f in c("none", "scfm", "fireSense"))
+    expect_identical(fireParams(f, fireMultiplier = 1), fireParams(f), info = f)
+  expect_null(fireParams("scfm")$scfmDataPrep$fireMultiplier)
+  a <- fireParams("scfm", fireMultiplier = 1.5)
+  expect_identical(a$scfmDataPrep, list(targetN = 2000, fireMultiplier = 1.5))
+  expect_identical(a[names(a) != "scfmDataPrep"], fireParams("scfm")[names(a) != "scfmDataPrep"])
+  expect_error(checkFireMultiplier(1.5, "fireSense"), 'applies to .fire = "scfm" only', fixed = TRUE)
+  expect_error(checkFireMultiplier(1.5, "none"), 'applies to .fire = "scfm" only', fixed = TRUE)
+  expect_error(checkFireMultiplier(-1, "scfm"), "one finite number >= 0", fixed = TRUE)
+  expect_error(checkFireMultiplier(Inf, "scfm"), "one finite number >= 0", fixed = TRUE)
+  expect_error(checkFireMultiplier("1.5", "scfm"), "one finite number >= 0", fixed = TRUE)
+  expect_identical(checkFireMultiplier(1, "fireSense"), 1)
+})
+
+test_that(".fireSenseIgnitionClimate: empty supplies nothing; names are added to fireSense's ignition list", {
+  def <- list(ignition = c("CMD", "cumMDC", "CMD_sm", "CMD_sp"), spread = "auto")
+  expect_null(fireSenseClimateVariablesForFire(character(0), default = def))
+  expect_null(fireSenseClimateVariablesForFire(NULL, default = def))
+  expect_identical(fireSenseClimateVariablesForFire("Tmax_sm", default = def),
+                   list(ignition = c("CMD", "cumMDC", "CMD_sm", "CMD_sp", "Tmax_sm"), spread = "auto"))
+  ## a name already in the list is not repeated
+  expect_identical(fireSenseClimateVariablesForFire(c("CMD", "Tmax_sm"), default = def)$ignition,
+                   c("CMD", "cumMDC", "CMD_sm", "CMD_sp", "Tmax_sm"))
+  expect_error(checkFireSenseIgnitionClimate(1), "must be climate variable names")
+  expect_error(checkFireSenseIgnitionClimate(""), "must be climate variable names")
+  expect_error(checkFireSenseIgnitionClimate("Tmax_sm", "scfm"), 'applies to .fire = "fireSense" only', fixed = TRUE)
+  expect_silent(checkFireSenseIgnitionClimate(character(0), "scfm"))
+  ## one manifest value whatever the length
+  expect_identical(ignitionClimateManifestValue(character(0)), "")
+  expect_identical(ignitionClimateManifestValue(NULL), "")
+  expect_identical(ignitionClimateManifestValue("Tmax_sm"), "Tmax_sm")
+  expect_identical(ignitionClimateManifestValue(c("Tmax_sm", "PPT_sm")), "Tmax_sm, PPT_sm")
+})
+
+test_that("the run manifest takes every .fireSenseIgnitionClimate value", {
+  source(testthat::test_path("..", "..", "R", "checks.R"), local = TRUE)
+  for (v in list(character(0), "Tmax_sm", c("Tmax_sm", "PPT_sm"))) {
+    d <- tempfile("manifest_")
+    expect_silent(writeManifestFields(d, list(status = "running", startYear = "2025", endYear = "2027", fireSenseIgnitionClimate = ignitionClimateManifestValue(v))))
+    expect_identical(readRunManifest(d)$fireSenseIgnitionClimate, ignitionClimateManifestValue(v))
+  }
+})
+
 test_that("global.R's module lists: none and scfm as before; fireSense data prep before Biomass_borealDataPrep", {
   ## fixtures/moduleLists-none-scfm.txt: the lists before fireSense's data prep moved
   fx <- readLines(testthat::test_path("fixtures", "moduleLists-none-scfm.txt"))

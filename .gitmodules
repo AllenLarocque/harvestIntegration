@@ -73,3 +73,6 @@
 [submodule "modules/fireSense_burn"]
 	path = modules/fireSense_burn
 	url = https://github.com/PredictiveEcology/fireSense_burn
+[submodule "modules/yieldCurves_FEMIC"]
+	path = modules/yieldCurves_FEMIC
+	url = https://github.com/AllenLarocque/yieldCurves_FEMIC

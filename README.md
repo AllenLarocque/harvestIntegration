@@ -76,9 +76,12 @@ The settings are the `defaultDots` in `global.R`:
 | `.includeDeferrals` | `FALSE` | `TRUE` adds the old-growth priority deferral areas as no-harvest zones (a scenario; not in the base case) |
 | `.prescription` | `NA` | regeneration prescription of harvested pixels (`NA` = `"natural"`) |
 | `.planner` | `"simple"` | harvest planner: `"simple"` (`simpleHarvestPlanning`) or `"ws3"` (`biomass_ws3Harvest` with `biomass_yieldTablesWS3`); set near the top of `global.R`, not in `defaultDots`, because the module list depends on it |
+| `.yieldSource` | `"landr"` | yield curves of the ws3 planner: `"landr"` (`biomass_yieldTablesWS3`, LandR's curves) or `"femic"` (`yieldCurves_FEMIC`, the unit's FEMIC curves; see [FEMIC yield curves](#femic-yield-curves)); `"femic"` needs `.planner = "ws3"` and a unit listed in the module's `data/femicUnits.csv` (TSA 40 for now), otherwise the run stops; recorded in the run manifest (`yieldSource`, `NA` for the simple planner); set near the top of `global.R`, as `.planner` is |
 | `.harvestAreaTarget` | `NA` | harvested area per year in true ha, for either planner (see [A common harvested area](#a-common-harvested-area)); `NA` keeps each planner's own harvest level |
 | `.fire` | `"none"` | fire: `"none"`, `"scfm"` or `"fireSense"` (configured, needs its own package library, not yet run: see docs/fire.md) (scfm burns; the burned cells become applied wildfire rows, lose their cohorts and regenerate by LandR's serotiny and resprouting, in the fire year; see [docs/fire.md](docs/fire.md)); set near the top of `global.R`, as `.planner` is |
 | `.climate` | `"projected"` | climate of a fireSense run: `"projected"` (each year its own year of canClimateData's projection, CNRM-ESM2-1 SSP3-7.0) or `"historical"` (each year an observed year drawn from the fit years 1986–2024, seeded by `.seed`; the fire regime of the fitting period, comparable with scfm). `.fire = "fireSense"` only; see [docs/fire.md](docs/fire.md#climate-climate); set near the top of `global.R` |
+| `.fireMultiplier` | `1` | scfm's fire multiplier (scfmDataPrep `fireMultiplier`): scales the burn rate estimated from the fire history, e.g. `1.5` (as cccandies' fm 1.5). `1` changes nothing. `.fire = "scfm"` only; set near the top of `global.R` |
+| `.fireSenseIgnitionClimate` | `character(0)` | fireSense: climate variables added to the ignition covariates, e.g. `"Tmax_sm"` on TSA 40, where one zone's stored ignition fit uses it (docs/fireSense-integration-issues.md, entry 8). Empty: fireSense's own list. `.fire = "fireSense"` only |
 | `.rep` | `1L` | replicate number (output folder only) |
 | `.seed` | `1L` | random seed of the simulation years, set with `set.seed()` after the module inits |
 | `.overwrite` | `FALSE` | `TRUE` deletes an earlier run's yearly files and run manifest in the output folder first |
@@ -90,7 +93,7 @@ Each run writes to its own folder,
 `outputs/<unit>/<harvestType>_R<rotationAge>/<prescription>/rep<rep>/` (`natural` when
 `.prescription` is `NA`); the yearly planned, applied and mass-balance tables are in its
 `disturbanceTable/` folder. Settings not in the folder name (`.endYear`, `.bcLevel`, `.thlbAge`,
-`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.harvestAreaTarget`, `.fire`, `.seed`) do not change it, so runs that differ
+`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.yieldSource`, `.harvestAreaTarget`, `.fire`, `.seed`) do not change it, so runs that differ
 only in those need different `.rep` values or a different `outputRoot`.
 
 `harvestConstraints_BC` also writes, in the run's output folder, `harvestConstraintZones.tif` (one
@@ -132,6 +135,10 @@ its exit status alone.
 
 ### The ws3 planner
 
+ws3 takes its stands' development types from `standInventory$curveID` and their curves from the shared `yieldCurves` table (`curveSource = "yieldCurves"`); a stand without a curve gets a recorded fallback (`missingCurveAction = "fallback"`), listed in `missingCurves_year<YYYY>.csv`. `scripts/check-run.R` summarises those reports per year and reports "missing-curve fallbacks (stands; ha)", 0 when there are none.
+
+`global.R` sets `classifyStands = TRUE` for `standInventory_LandR` (whose default, since 0.3.0, leaves `stratum` and `curveID` NA), and the site-quality bins once, `siteQualityBins <- c(0.33, 0.67)`, for both `standInventory_LandR` and `biomass_yieldTablesWS3`, so a stand's curveID names a curve built with the same bins. `biomass_ws3Harvest` uses `c(0.33, 0.67)` internally on its legacy path (`curveSource = "ws3YieldCurves"`): the three must agree. A test (`tests/testthat/test-launcherSetup.R`) checks that every module in `modules/` that pins `integrationSchemas` pins the commit `global.R` pins.
+
 With `.planner <- "ws3"`, `global.R` replaces `simpleHarvestPlanning` by `biomass_yieldTablesWS3`
 and `biomass_ws3Harvest` (both pinned; submodules in `modules/`), and declares the Python
 requirement `reticulate::py_require(c("ws3==1.0.5", "pulp"))` before Python starts (the version
@@ -148,6 +155,7 @@ plans whole-pixel clearcuts) and `.standInventory` must be `TRUE` (ws3 reads its
 `standInventory` here). `.rotationAge` is not used by ws3: its harvest level comes from its
 objective, the yield curves and the `harvestConstraints` rules. The run manifest records what the
 planner used: `rotationAgeUsed` (`NA` for ws3) and a `plannerNote`.
+
 `biomass_ws3Harvest` runs with:
 
 | Parameter | Value | |
@@ -178,10 +186,43 @@ Two settings keep ws3 runs reproducible and correct:
   cells in every year, whatever else drew from Python's generators before the plan. The hash seed is
   read only when Python starts, so `global.R` stops (`checkPythonHashSeed()`) if Python is already
   running in the session without it (e.g. a second `source("global.R")`): start a fresh R session.
-- The inits of the two ws3 modules are not cached (`.useCache = FALSE`): `biomass_ws3Harvest`'s init
+- The inits of `biomass_ws3Harvest` and `biomass_yieldTablesWS3` are not cached (`.useCache = FALSE`;
+  nor is `yieldCurves_FEMIC`'s, see [FEMIC yield curves](#femic-yield-curves)): `biomass_ws3Harvest`'s init
   makes the ws3 model, a Python object that a cached init cannot restore (the plan then fails with
   `'NoneType' object has no attribute 'dtypes'`), and `biomass_yieldTablesWS3`'s init loads its
   lookup tables into the R session. Both take about a second.
+
+#### FEMIC yield curves
+
+With `.yieldSource <- "femic"` (ws3 planner only), `global.R` replaces `biomass_yieldTablesWS3` by
+`yieldCurves_FEMIC` (pinned; submodule in `modules/`), with `femicUnit` from `.unit` (`"TSA40"` →
+`"40"`) and `curveSet = "unmanaged"`. Its curves are the ones BC timber-supply analysts use, from
+UBC FRESH Lab's FEMIC model-input bundle for the unit (at a pinned commit, downloaded with
+`prepInputs()`): one net merchantable volume curve (m³/ha, 12.5 cm+ utilisation) per FEMIC analysis
+unit, from VDYP7 (natural stands) for all stands. The module also supplies the stand classifier
+that `standInventory_LandR` (`classifyStands = TRUE`) then uses: each stand's analysis unit combines its
+BEC zone and site index from BC's Vegetation Resources Inventory (static) with its leading species
+(and second species in mixed stands) from the LandR cohorts at each classification, so a stand's
+curve follows succession; the site-index level (L, M, H) is recomputed each year over the current
+pixels of each stratum. This approximates FEMIC's own assignment, which uses VRI species and
+stand-weighted bands. Strata FEMIC has no curve for get a curve by the module's zone-first fallback
+rule (`curveFallbacks`; `biomass_ws3Harvest` keeps `missingCurveAction = "fallback"`), listed in
+`missingCurves_year<YYYY>.csv`; on TSA 40 about 18 % of the forest needs a fallback curve. Before the run,
+`checkYieldSource()` (`R/launcherSetup.R`) stops on `"femic"` with the simple planner, and, after
+`setupProject()`, on a unit not listed in the module's `data/femicUnits.csv`. With `"landr"` (the
+default), the module names, their order and the parameters `global.R` gives them are those of
+earlier versions (at refreshed pins). `yieldCurves_FEMIC`'s init is not cached
+(`.useCache = FALSE` in `global.R`, overriding the `.globals` value, which SpaDES.core would
+otherwise give it): the init returns functions (the stand classifier and the fallbacks) that must
+not come back from a cache. The slow part, the VRI site layers, is cached by the module's own
+`Cache()` call; the bundle files are reused from the inputs. See the
+[yieldCurves_FEMIC README](https://github.com/AllenLarocque/yieldCurves_FEMIC) for the details.
+
+The FEMIC curves are derived datasets by UBC FRESH Lab (FEMIC instance repositories, e.g.
+[femic-tsa40-instance](https://github.com/UBC-FRESH/femic-tsa40-instance)), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); they, and the VRI site layers, contain
+information licensed under the
+[Open Government Licence – British Columbia](https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc).
 
 ### A common harvested area
 
@@ -237,7 +278,7 @@ counts harvested area in its zone, and ages it). A pixel cleared in year y is ag
 y' - y in a later year y' while it has no cohorts, so it stops being young once the years since its
 clearcut reach `belowAge`; once it is back in the inventory (regenerated), its inventory age counts.
 Other pixels take their inventory age. When the inventory has the `yearsSinceDisturbance` column
-(integrationSchemas 0.3.0, filled by `standInventory_LandR` from the applied disturbances), an
+(integrationSchemas 0.4.1, filled by `standInventory_LandR` from the applied disturbances), an
 inventory pixel's clock is the shorter one, `min(age, yearsSinceDisturbance)`, with an NA
 `yearsSinceDisturbance` (no stand-replacing disturbance recorded in the run) taking the age, and an
 NA age (no biomass) taking `yearsSinceDisturbance` (both NA: young, as before): LandR
@@ -754,7 +795,7 @@ Rscript --no-init-file scripts/check-run.R outputs/tsa11-simple-2035/TSA11/clear
 ```
 
 `scripts/check-run.R` runs the standard checks of `R/checks.R` on one run folder of any unit and
-planner.
+planner, including the ws3 planner's missing-curve fallbacks.
 
 Kamloops' LandR species are `Pseu_men`, `Abie_las`, `Pinu_con`, `Thuj_pli`, `Pice_eng_gla`,
 `Pice_eng`, `Popu_tre`, `Tsug_het` and `Betu_pap` (by leading-species pixels in 2025; 338 427
@@ -843,7 +884,8 @@ Modules are git submodules in `modules/`, each pinned to a commit (`useGit = "su
 | `Biomass_core` | PredictiveEcology | growth |
 | `standInventory_LandR` | AllenLarocque | stand inventory, each year before the harvest |
 | `simpleHarvestPlanning` | AllenLarocque | plan (`.planner = "simple"`) |
-| `biomass_yieldTablesWS3` | AllenLarocque | ws3 yield curves (`.planner = "ws3"`) |
+| `biomass_yieldTablesWS3` | AllenLarocque | ws3 yield curves (`.planner = "ws3"`, `.yieldSource = "landr"`) |
+| `yieldCurves_FEMIC` | AllenLarocque | ws3 yield curves and stand classifier from FEMIC (`.planner = "ws3"`, `.yieldSource = "femic"`) |
 | `biomass_ws3Harvest` | AllenLarocque | plan with ws3 (`.planner = "ws3"`) |
 | `disturbanceApply_LandR` | AllenLarocque | apply |
 | `regenerate_LandR` | AllenLarocque | replant |

@@ -37,13 +37,81 @@ runOutputPath <- function(unit, harvestType, rotationAge, prescription, rep, roo
 }
 
 ## The harvest planner's modules, pinned by commit, for the `.planner` setting: "simple" is
-## simpleHarvestPlanning; "ws3" is biomass_ws3Harvest (the ws3 plan, as planned rows) with
-## biomass_yieldTablesWS3 (its yield curves). Stops on any other value.
-plannerModules <- function(planner) {
+## simpleHarvestPlanning; "ws3" is biomass_ws3Harvest (the ws3 plan, as planned rows) with its yield
+## curves, from the `.yieldSource` setting (checkYieldSource()): biomass_yieldTablesWS3 (LandR's
+## curves, "landr", the default) or yieldCurves_FEMIC (FEMIC's curves and stand classifier, "femic").
+## Stops on any other value.
+plannerModules <- function(planner, yieldSource = "landr") {
   switch(checkPlanner(planner),
          simple = "AllenLarocque/simpleHarvestPlanning@de3a1ac26d57f6b3fd26bbfea1a8776b8b448641",
-         ws3 = c("AllenLarocque/biomass_yieldTablesWS3@9973a549c675d59722e6253da42b535544247b43",
-                 "AllenLarocque/biomass_ws3Harvest@fabeb73127df80102bf0863a84f0a48cf3a1dced"))
+         ws3 = c(yieldSourceModule(yieldSource),
+                 "AllenLarocque/biomass_ws3Harvest@c965f76004f54be00e6ba0b062433a6c1708dbac"))
+}
+
+## The yield-curve module of the ws3 planner, pinned by commit, for `.yieldSource`
+yieldSourceModule <- function(yieldSource) {
+  switch(checkYieldSourceValue(yieldSource),
+         landr = "AllenLarocque/biomass_yieldTablesWS3@c7b4e498436c81b6d2c56f9b94df332c15831974",
+         femic = "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce")
+}
+
+checkYieldSourceValue <- function(yieldSource) {
+  if (length(yieldSource) != 1L || is.na(yieldSource) || !yieldSource %in% c("landr", "femic"))
+    stop('.yieldSource must be "landr" or "femic", got ', deparse(yieldSource), call. = FALSE)
+  yieldSource
+}
+
+## The FEMIC unit (yieldCurves_FEMIC's femicUnit) of a `.unit`: the number of a Timber Supply Area
+## as written ("TSA40" -> "40"); NA for any other unit (e.g. a Tree Farm Licence), which FEMIC does
+## not model
+femicUnitOf <- function(unit) {
+  if (length(unit) == 1L && !is.na(unit) && grepl("^TSA[0-9]+$", unit)) sub("^TSA", "", unit)
+  else NA_character_
+}
+
+## Stops on a `.yieldSource` the run cannot honour: it must be "landr" or "femic"; "femic" needs
+## `.planner = "ws3"` (the simple planner reads no yield curves) and, when `modulePath` is given (the
+## module folders after setupProject(), which has checked out yieldCurves_FEMIC), a `.unit` whose FEMIC
+## unit is listed in yieldCurves_FEMIC's data/femicUnits.csv. global.R calls it before setupProject()
+## without the module path, and after it with the path.
+checkYieldSource <- function(yieldSource, planner, unit = NULL, modulePath = NULL) {
+  if (checkYieldSourceValue(yieldSource) != "femic") return(invisible(TRUE))
+  if (checkPlanner(planner) != "ws3")
+    stop('.yieldSource "femic" needs .planner = "ws3" (the simple planner reads no yield curves), got ',
+         deparse(planner), call. = FALSE)
+  if (!is.null(modulePath)) {
+    femicUnitsFile <- femicUnitsFileOf(modulePath)
+    known <- as.character(utils::read.csv(femicUnitsFile, colClasses = "character")$unit)
+    fu <- femicUnitOf(unit)
+    if (is.na(fu) || !fu %in% known)
+      stop('.yieldSource "femic": .unit ', deparse(unit), " has no FEMIC curves (FEMIC unit ", fu,
+           "); the units listed in yieldCurves_FEMIC's data/femicUnits.csv are TSA ",
+           paste(known, collapse = ", TSA "), call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+## yieldCurves_FEMIC's unit list (data/femicUnits.csv) in the module path. The path may hold several
+## folders (setupProject() adds a repository's nested module folder, e.g. modules/scfm/modules, when
+## .fire = "scfm"): the module's folder is the first of file.path(modulePath, "yieldCurves_FEMIC")
+## that holds yieldCurves_FEMIC.R, as the module's own moduleDir() finds it. Stops if there is none, or
+## if that folder has no unit list.
+femicUnitsFileOf <- function(modulePath, module = "yieldCurves_FEMIC") {
+  d <- file.path(modulePath, module)
+  d <- d[file.exists(file.path(d, paste0(module, ".R")))]
+  if (!length(d))
+    stop(module, ": no folder ", module, "/", module, ".R in the module path (",
+         paste(modulePath, collapse = ", "), "): is the module checked out?", call. = FALSE)
+  f <- file.path(d[[1L]], "data", "femicUnits.csv")
+  if (!file.exists(f))
+    stop(module, "'s unit list ", f, " is missing", call. = FALSE)
+  f
+}
+
+## The manifest's yieldSource: the ws3 planner's curve source; NA for the simple planner, which reads
+## no yield curves (as rotationAgeUsed is NA for ws3, which does not use .rotationAge)
+manifestYieldSource <- function(yieldSource, planner) {
+  if (checkPlanner(planner) == "ws3") checkYieldSourceValue(yieldSource) else NA_character_
 }
 
 ## The planner's first event of the simulation years, as spades(events = list(.stopBefore = ))
@@ -74,7 +142,7 @@ checkWs3Version <- function(version = ws3Version) {
 ## The integrationSchemas version the commit pinned in global.R's `packages` installs. A module pinned
 ## to an older integrationSchemas commit in its reqdPkgs can make setupProject() install that one
 ## instead, so global.R checks the installed version after setupProject() (checkPackageVersion()).
-integrationSchemasVersion <- "0.3.0"
+integrationSchemasVersion <- "0.5.0"
 
 ## Stops unless the installed version of package `pkg` (the first on `lib.loc`) is `version`, naming both
 checkPackageVersion <- function(pkg, version, lib.loc = .libPaths()) {
