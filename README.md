@@ -245,7 +245,9 @@ the LandR cohorts at each classification, so a stand's curve follows succession 
 `RSYC|<ecodistrict>|<species>`). A species without a published curve (e.g. one planted later)
 gets the curve of a species of the same group in the same ecodistrict (`curveFallbacks`;
 `biomass_ws3Harvest` keeps `missingCurveAction = "fallback"`), listed in
-`missingCurves_year<YYYY>.csv`. Before the run, `checkYieldSource()` stops on `"rsyc"` with the
+`missingCurves_year<YYYY>.csv`. On TSA 40 (13 ecodistricts, 7 species) all 91 curves are RSYC
+species curves (79 % at the ecodistrict, covering 99.6 % of the stand area), and no stand needed a
+fallback in 2025–2035. Before the run, `checkYieldSource()` stops on `"rsyc"` with the
 simple planner. `yieldCurves_RSYC`'s init is not cached (`.useCache = FALSE` in `global.R`), for the
 same reason as `yieldCurves_FEMIC`'s; the module caches the ecodistrict rasterisation and the curves
 itself. See the [yieldCurves_RSYC README](https://github.com/AllenLarocque/yieldCurves_RSYC) for the
