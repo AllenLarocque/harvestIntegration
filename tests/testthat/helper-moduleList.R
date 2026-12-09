@@ -83,10 +83,12 @@ globalSetupOptions <- function() {
   stop("no setupProject(options = ) in global.R")
 }
 
-## The `params` argument of global.R's setupProject() call, evaluated for a `.fire`, `.planner` and
-## `.unit` (the other settings at global.R's defaults) without running setupProject(), and kept to the
-## run's modules as global.R keeps them after setupProject()
-globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40") {
+## The `params` argument of global.R's setupProject() call, evaluated for a `.fire`, `.planner`,
+## `.unit`, `.volumeConversion` and `.volumeConversionCompare` (the other settings at global.R's
+## defaults) without running setupProject(), and kept to the run's modules as global.R keeps them
+## after setupProject()
+globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40",
+                         volumeConversion = "boudewynSplit", volumeConversionCompare = character(0)) {
   root <- testthat::test_path("..", "..")
   env <- new.env(parent = globalenv())
   sys.source(file.path(root, "R", "launcherSetup.R"), envir = env)
@@ -96,6 +98,7 @@ globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40") {
                 .thlbMethod = "matchArea", .standInventory = TRUE, .includeDeferrals = FALSE,
                 .prescription = NA_character_, .harvestAreaTarget = NA_real_, .seed = 1L,
                 .climate = "projected", .fireMultiplier = 1, .fireSenseIgnitionClimate = character(0),
+                .volumeConversion = volumeConversion, .volumeConversionCompare = volumeConversionCompare,
                 startYear = 2025, ws3PeriodLength = 10L, siteQualityBins = c(0.33, 0.67)), env)
   findParams <- function(e) {
     if (!is.call(e)) return(NULL)

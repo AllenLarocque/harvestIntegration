@@ -44,6 +44,16 @@ checkPlanner(.planner)
 ## here, as .planner is; recorded in the run manifest, not in the output folder name.
 if (!exists(".yieldSource")) .yieldSource <- "landr"
 checkYieldSource(.yieldSource, .planner)
+## The biomass-to-merchantable-volume conversion of LandR's yield curves (biomass_yieldTablesWS3's
+## volumeConversion; R/launcherSetup.R, checkVolumeConversion()): a biomassVolumeConversion method,
+## "boudewynSplit" by default ("boudewynInverse" gives the curves of module versions 0.2 to 0.3).
+## .volumeConversionCompare: further methods the module also converts every curve with, into its
+## output yieldCurvesCompare (the plan does not use them); empty (default): none. Both apply to
+## .planner "ws3" with .yieldSource "landr" only. Set here, as .yieldSource is; recorded in the run
+## manifest, not in the output folder name.
+if (!exists(".volumeConversion")) .volumeConversion <- volumeConversionDefault
+if (!exists(".volumeConversionCompare")) .volumeConversionCompare <- character(0)
+checkVolumeConversion(.volumeConversion, .volumeConversionCompare, .planner, .yieldSource)
 ## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the newest
 ## fits in the fireSense ledgers; needs its own package library and other vegetation pins, docs/fire.md). Burned cells become applied wildfire rows
 ## and lose their cohorts (disturbanceApply_LandR), then regenerate by LandR's serotiny and
@@ -190,7 +200,10 @@ out <- SpaDES.project::setupProject(
                                  harvestAreaTarget = .harvestAreaTarget), # NA: the Hanzlik cut
     ## not cached: they leave state a cached event cannot restore (the ws3 model, a Python object
     ## biomass_ws3Harvest builds at its first plan; the yield-curve lookup tables loaded into the session)
-    biomass_yieldTablesWS3 = list(.useCache = FALSE, siteQualityBins = siteQualityBins),
+    ## volumeConversion, volumeConversionCompare: .volumeConversion and .volumeConversionCompare
+    biomass_yieldTablesWS3 = list(.useCache = FALSE, siteQualityBins = siteQualityBins,
+                                  volumeConversion = .volumeConversion,
+                                  volumeConversionCompare = .volumeConversionCompare),
     ## .yieldSource "femic": the unit's FEMIC curves (TSA40 -> "40"), VDYP7 natural-stand curves for all
     ## stands; with its curveFallbacks for strata FEMIC has no curve for
     ## not cached: its init returns functions (the stand classifier, the fallbacks) that must not come
@@ -320,6 +333,9 @@ if (isTRUE(doRun)) {
   runSettings$fireSenseIgnitionClimate <- ignitionClimateManifestValue(runSettings$fireSenseIgnitionClimate)
   ## set before setupProject(), as .planner's module list is; NA for the simple planner (no curves)
   runSettings$yieldSource <- manifestYieldSource(.yieldSource, out$.planner)
+  ## set before setupProject(), as .yieldSource is; NA without LandR's curves
+  runSettings <- c(runSettings, manifestVolumeConversion(.volumeConversion, .volumeConversionCompare,
+                                                         out$.planner, .yieldSource))
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
                    settings = effectivePlannerSettings(runSettings, out$.planner))
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache
