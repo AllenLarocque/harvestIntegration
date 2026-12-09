@@ -261,6 +261,13 @@ out <- SpaDES.project::setupProject(
     if (.planner == "ws3")  # ws3's plan of each period (its planned volume per period)
       data.frame(objectName = "ws3HarvestSchedule", saveTime = seq(times$start, .endYear, by = ws3PeriodLength),
                  fun = "saveRDS", package = "base"),
+    ## with comparison methods only (then ws3 with LandR's curves; checkVolumeConversion()): the curves
+    ## the plan used (yieldCurves, its conversion column names the method) and the same curves converted
+    ## with every method (yieldCurvesCompare), at each plan, as the curves are updated before it
+    if (length(.volumeConversionCompare))
+      data.frame(objectName = c("yieldCurves", "yieldCurvesCompare"),
+                 saveTime = rep(seq(times$start, .endYear, by = ws3PeriodLength), each = 2),
+                 fun = "saveRDS", package = "base"),
     if (.planner == "simple")  # simpleHarvestPlanning's
       data.frame(objectName = "cumulativeHarvestMap", saveTime = times$start:.endYear,
                  fun = "writeRaster", package = "terra"),

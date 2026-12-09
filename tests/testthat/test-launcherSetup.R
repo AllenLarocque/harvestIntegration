@@ -214,6 +214,28 @@ test_that("global.R sets and checks the volume conversion before setupProject() 
   expect_match(mod, 'defineParameter\\("volumeConversionCompare", "character", character\\(0\\)')
 })
 
+test_that("global.R saves yieldCurves and yieldCurvesCompare at each plan only with comparison methods", {
+  source(testthat::test_path("helper-moduleList.R"), local = TRUE)
+  ## the defaults: the outputs table as before, whatever the planner and fire
+  for (fire in c("none", "scfm")) for (planner in c("simple", "ws3")) {
+    o <- globalOutputs(fire, planner)
+    expect_false(any(o$objectName %in% c("yieldCurves", "yieldCurvesCompare")), info = paste(fire, planner))
+  }
+  base <- globalOutputs("none", "ws3")
+  cmp <- globalOutputs("none", "ws3", c("boudewynInverse", "boudewynHybrid"))
+  extra <- cmp[!cmp$objectName %in% c("yieldCurves", "yieldCurvesCompare"), ]
+  rownames(extra) <- NULL
+  expect_identical(extra, base)  # the other rows unchanged
+  added <- cmp[cmp$objectName %in% c("yieldCurves", "yieldCurvesCompare"), ]
+  expect_setequal(added$saveTime[added$objectName == "yieldCurves"], c(2025, 2035))      # each ws3 plan
+  expect_setequal(added$saveTime[added$objectName == "yieldCurvesCompare"], c(2025, 2035))
+  expect_true(all(added$fun == "saveRDS" & added$package == "base"))
+  ## a run of one plan: one row each
+  one <- globalOutputs("none", "ws3", "boudewynInverse", endYear = 2030)
+  expect_identical(sort(one$objectName[one$objectName %in% c("yieldCurves", "yieldCurvesCompare")]),
+                   c("yieldCurves", "yieldCurvesCompare"))
+})
+
 test_that("global.R checks .yieldSource before setupProject() and the FEMIC unit after it", {
   lines <- readLines(testthat::test_path("..", "..", "global.R"))
   setup <- grep("SpaDES.project::setupProject\\(", lines)[1]
