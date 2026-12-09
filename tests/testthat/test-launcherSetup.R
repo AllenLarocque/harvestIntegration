@@ -133,6 +133,109 @@ test_that("the manifest's yieldSource is the ws3 planner's curve source, NA for 
   expect_error(manifestYieldSource("x", "ws3"), ".yieldSource must be")
 })
 
+test_that("checkVolumeConversion(): one method name and method names; non-defaults need LandR's curves", {
+  ## the defaults pass with every planner and curve source
+  for (planner in c("simple", "ws3")) for (ys in yieldSourceValues)
+    expect_true(checkVolumeConversion("boudewynSplit", character(0), planner, ys))
+  expect_identical(volumeConversionDefault, "boudewynSplit")
+  ## other methods and comparisons: ws3 with landr only
+  expect_true(checkVolumeConversion("boudewynInverse", character(0), "ws3", "landr"))
+  expect_true(checkVolumeConversion("boudewynSplit", c("boudewynInverse", "boudewynHybrid"), "ws3", "landr"))
+  expect_true(checkVolumeConversion("anyRegisteredName", "other", "ws3", "landr"))  # the module checks names
+  for (ys in c("femic", "rsyc")) {
+    expect_error(checkVolumeConversion("boudewynInverse", character(0), "ws3", ys),
+                 "apply to LandR's yield curves only")
+    expect_error(checkVolumeConversion("boudewynSplit", "boudewynInverse", "ws3", ys), "LandR's yield curves only")
+  }
+  expect_error(checkVolumeConversion("boudewynInverse", character(0), "simple", "landr"), "LandR's yield curves only")
+  expect_error(checkVolumeConversion("boudewynSplit", "boudewynInverse", "simple", "landr"), "LandR's yield curves only")
+  ## malformed values
+  for (bad in list(NA_character_, "", c("boudewynSplit", "boudewynInverse"), character(0), 1, NULL))
+    expect_error(checkVolumeConversion(bad, character(0), "ws3", "landr"), ".volumeConversion must be one method name")
+  for (bad in list(NA_character_, "", c("boudewynInverse", NA), 1, NULL))
+    expect_error(checkVolumeConversion("boudewynSplit", bad, "ws3", "landr"), ".volumeConversionCompare must be method names")
+  expect_error(checkVolumeConversion("boudewynSplit", character(0), "WS3", "landr"), ".planner must be")
+  expect_error(checkVolumeConversion("boudewynSplit", character(0), "ws3", "LANDR"), ".yieldSource must be")
+})
+
+test_that("the manifest's volumeConversion and volumeConversionCompare: one value each, NA without LandR's curves", {
+  expect_identical(manifestVolumeConversion("boudewynSplit", character(0), "ws3", "landr"),
+                   list(volumeConversion = "boudewynSplit", volumeConversionCompare = ""))
+  expect_identical(manifestVolumeConversion("boudewynSplit", c("boudewynInverse", "boudewynHybrid"), "ws3", "landr"),
+                   list(volumeConversion = "boudewynSplit", volumeConversionCompare = "boudewynInverse, boudewynHybrid"))
+  na <- list(volumeConversion = NA_character_, volumeConversionCompare = NA_character_)
+  expect_identical(manifestVolumeConversion("boudewynSplit", character(0), "simple", "landr"), na)
+  expect_identical(manifestVolumeConversion("boudewynSplit", character(0), "ws3", "femic"), na)
+  expect_identical(manifestVolumeConversion("boudewynSplit", character(0), "ws3", "rsyc"), na)
+  ## the manifest takes them as single values
+  source(testthat::test_path("..", "..", "R", "checks.R"), local = TRUE)
+  tmp <- tempfile("manifest")
+  writeRunManifest(tmp, 2025, 2035, settings = c(list(unit = "TSA40"),
+    manifestVolumeConversion("boudewynInverse", c("boudewynSplit", "boudewynHybrid"), "ws3", "landr")))
+  m <- readRunManifest(tmp)
+  expect_identical(m$volumeConversion, "boudewynInverse")
+  expect_identical(m$volumeConversionCompare, "boudewynSplit, boudewynHybrid")
+  writeRunManifest(tmp, 2025, 2035, settings = c(list(unit = "TSA40"),
+    manifestVolumeConversion("boudewynSplit", character(0), "simple", "landr")))
+  expect_identical(readRunManifest(tmp)$volumeConversion, "NA")
+})
+
+test_that("global.R sets and checks the volume conversion before setupProject() and passes it to biomass_yieldTablesWS3", {
+  lines <- readLines(testthat::test_path("..", "..", "global.R"))
+  setup <- grep("SpaDES.project::setupProject\\(", lines)[1]
+  ys <- grep('^if \\(!exists\\("\\.yieldSource"\\)\\)', lines)
+  vc <- grep('^if \\(!exists\\("\\.volumeConversion"\\)\\) \\.volumeConversion <- volumeConversionDefault$', lines)
+  vcc <- grep('^if \\(!exists\\("\\.volumeConversionCompare"\\)\\) \\.volumeConversionCompare <- character\\(0\\)$', lines)
+  chk <- grep("^checkVolumeConversion\\(\\.volumeConversion, \\.volumeConversionCompare, \\.planner, \\.yieldSource\\)$", lines)
+  for (i in list(vc, vcc, chk)) expect_length(i, 1)
+  expect_lt(ys, vc)  # after .yieldSource, which the check reads
+  expect_lt(vc, chk)
+  expect_lt(vcc, chk)
+  expect_lt(chk, setup)
+  ## the manifest records them
+  expect_length(grep("manifestVolumeConversion\\(\\.volumeConversion, \\.volumeConversionCompare,", lines), 1)
+  ## the parameters: the defaults at global.R's defaults, the settings otherwise; other modules unchanged
+  source(testthat::test_path("helper-moduleList.R"), local = TRUE)
+  p <- globalParams("none", "ws3", "landr")
+  expect_identical(p$biomass_yieldTablesWS3,
+                   list(.useCache = FALSE, siteQualityBins = c(0.33, 0.67),
+                        volumeConversion = "boudewynSplit", volumeConversionCompare = character(0)))
+  q <- globalParams("none", "ws3", "landr", volumeConversion = "boudewynInverse",
+                    volumeConversionCompare = c("boudewynSplit", "boudewynHybrid"))
+  expect_identical(q$biomass_yieldTablesWS3$volumeConversion, "boudewynInverse")
+  expect_identical(q$biomass_yieldTablesWS3$volumeConversionCompare, c("boudewynSplit", "boudewynHybrid"))
+  others <- setdiff(names(p), "biomass_yieldTablesWS3")
+  expect_identical(q[others], p[others])
+  ## the module's own defaults are the settings' defaults
+  f <- testthat::test_path("..", "..", "modules", "biomass_yieldTablesWS3", "biomass_yieldTablesWS3.R")
+  skip_if_not(file.exists(f), "biomass_yieldTablesWS3 not checked out in modules/")
+  mod <- paste(readLines(f, warn = FALSE), collapse = "\n")
+  expect_match(mod, 'defineParameter\\("volumeConversion", "character", "boudewynSplit"')
+  expect_match(mod, 'defineParameter\\("volumeConversionCompare", "character", character\\(0\\)')
+})
+
+test_that("global.R saves yieldCurves and yieldCurvesCompare at each plan only with comparison methods", {
+  source(testthat::test_path("helper-moduleList.R"), local = TRUE)
+  ## the defaults: the outputs table as before, whatever the planner and fire
+  for (fire in c("none", "scfm")) for (planner in c("simple", "ws3")) {
+    o <- globalOutputs(fire, planner)
+    expect_false(any(o$objectName %in% c("yieldCurves", "yieldCurvesCompare")), info = paste(fire, planner))
+  }
+  base <- globalOutputs("none", "ws3")
+  cmp <- globalOutputs("none", "ws3", c("boudewynInverse", "boudewynHybrid"))
+  extra <- cmp[!cmp$objectName %in% c("yieldCurves", "yieldCurvesCompare"), ]
+  rownames(extra) <- NULL
+  expect_identical(extra, base)  # the other rows unchanged
+  added <- cmp[cmp$objectName %in% c("yieldCurves", "yieldCurvesCompare"), ]
+  expect_setequal(added$saveTime[added$objectName == "yieldCurves"], c(2025, 2035))      # each ws3 plan
+  expect_setequal(added$saveTime[added$objectName == "yieldCurvesCompare"], c(2025, 2035))
+  expect_true(all(added$fun == "saveRDS" & added$package == "base"))
+  ## a run of one plan: one row each
+  one <- globalOutputs("none", "ws3", "boudewynInverse", endYear = 2030)
+  expect_identical(sort(one$objectName[one$objectName %in% c("yieldCurves", "yieldCurvesCompare")]),
+                   c("yieldCurves", "yieldCurvesCompare"))
+})
+
 test_that("global.R checks .yieldSource before setupProject() and the FEMIC unit after it", {
   lines <- readLines(testthat::test_path("..", "..", "global.R"))
   setup <- grep("SpaDES.project::setupProject\\(", lines)[1]

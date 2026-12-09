@@ -51,7 +51,7 @@ plannerModules <- function(planner, yieldSource = "landr") {
 ## The yield-curve module of the ws3 planner, pinned by commit, for `.yieldSource`
 yieldSourceModule <- function(yieldSource) {
   switch(checkYieldSourceValue(yieldSource),
-         landr = "AllenLarocque/biomass_yieldTablesWS3@c7b4e498436c81b6d2c56f9b94df332c15831974",
+         landr = "AllenLarocque/biomass_yieldTablesWS3@4fc32e6f9f2088f6bbe67400093542af0d4b3e2c",
          femic = "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce",
          rsyc = "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
 }
@@ -118,6 +118,45 @@ femicUnitsFileOf <- function(modulePath, module = "yieldCurves_FEMIC") {
 ## no yield curves (as rotationAgeUsed is NA for ws3, which does not use .rotationAge)
 manifestYieldSource <- function(yieldSource, planner) {
   if (checkPlanner(planner) == "ws3") checkYieldSourceValue(yieldSource) else NA_character_
+}
+
+## The biomass-to-merchantable-volume conversion of LandR's yield curves (biomass_yieldTablesWS3's
+## parameters volumeConversion and volumeConversionCompare): `.volumeConversion` is the method the
+## curves use, `.volumeConversionCompare` further methods whose curves the module writes to
+## yieldCurvesCompare for comparison (the plan does not use them). Method names are those of
+## biomassVolumeConversion::merchVolumeMethods(); the module checks them at init.
+volumeConversionDefault <- "boudewynSplit"
+
+## Stops on a conversion setting the run cannot honour: `.volumeConversion` must be one method name and
+## `.volumeConversionCompare` a vector of method names (empty for none); both apply to the curves of
+## biomass_yieldTablesWS3 only (.planner "ws3" with .yieldSource "landr"), so with another planner or
+## curve source they must stay at their defaults, and a run is never labelled with a conversion it
+## did not use.
+checkVolumeConversion <- function(volumeConversion, volumeConversionCompare, planner, yieldSource) {
+  if (length(volumeConversion) != 1L || !is.character(volumeConversion) || is.na(volumeConversion) ||
+      !nzchar(volumeConversion))
+    stop(".volumeConversion must be one method name (biomassVolumeConversion::merchVolumeMethods()), ",
+         "e.g. \"boudewynSplit\", got ", deparse(volumeConversion), call. = FALSE)
+  if (!is.character(volumeConversionCompare) || anyNA(volumeConversionCompare) ||
+      !all(nzchar(volumeConversionCompare)))
+    stop(".volumeConversionCompare must be method names (biomassVolumeConversion::merchVolumeMethods()), ",
+         "or character(0) for none, got ", deparse(volumeConversionCompare), call. = FALSE)
+  landrCurves <- checkPlanner(planner) == "ws3" && checkYieldSourceValue(yieldSource) == "landr"
+  if (!landrCurves && (!identical(volumeConversion, volumeConversionDefault) ||
+                       length(volumeConversionCompare)))
+    stop(".volumeConversion and .volumeConversionCompare apply to LandR's yield curves only ",
+         '(.planner = "ws3" with .yieldSource = "landr"), got .planner ', deparse(planner),
+         ", .yieldSource ", deparse(yieldSource), call. = FALSE)
+  invisible(TRUE)
+}
+
+## The manifest's volumeConversion and volumeConversionCompare (the comparison methods as one string,
+## joined by ", ", "" for none): NA when the run has no LandR curves (another planner or curve source)
+manifestVolumeConversion <- function(volumeConversion, volumeConversionCompare, planner, yieldSource) {
+  if (checkPlanner(planner) != "ws3" || checkYieldSourceValue(yieldSource) != "landr")
+    return(list(volumeConversion = NA_character_, volumeConversionCompare = NA_character_))
+  list(volumeConversion = volumeConversion,
+       volumeConversionCompare = paste(as.character(volumeConversionCompare), collapse = ", "))
 }
 
 ## The planner's first event of the simulation years, as spades(events = list(.stopBefore = ))
