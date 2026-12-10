@@ -77,6 +77,8 @@ The settings are the `defaultDots` in `global.R`:
 | `.prescription` | `NA` | regeneration prescription of harvested pixels (`NA` = `"natural"`) |
 | `.planner` | `"simple"` | harvest planner: `"simple"` (`simpleHarvestPlanning`) or `"ws3"` (`biomass_ws3Harvest` with `biomass_yieldTablesWS3`); set near the top of `global.R`, not in `defaultDots`, because the module list depends on it |
 | `.yieldSource` | `"landr"` | yield curves of the ws3 planner: `"landr"` (`biomass_yieldTablesWS3`, LandR's curves), `"femic"` (`yieldCurves_FEMIC`, the unit's FEMIC curves; see [FEMIC yield curves](#femic-yield-curves)) or `"rsyc"` (`yieldCurves_RSYC`, RSYC's national curves; see [RSYC yield curves](#rsyc-yield-curves)); `"femic"` needs `.planner = "ws3"` and a unit listed in the module's `data/femicUnits.csv` (TSA 40 for now), `"rsyc"` needs `.planner = "ws3"` (any unit; where Boudewyn's Table 14 lacks a jurisdiction × ecozone × genus, yieldCurves_RSYC converts with the group's generic genus, and stops at init only when that row is missing too, see [RSYC yield curves](#rsyc-yield-curves)), otherwise the run stops; recorded in the run manifest (`yieldSource`, `NA` for the simple planner); set near the top of `global.R`, as `.planner` is |
+| `.volumeConversion` | `"boudewynSplit"` | biomass-to-merchantable-volume conversion of LandR's yield curves (`biomass_yieldTablesWS3`'s `volumeConversion`): a method of the `biomassVolumeConversion` package (`biomassVolumeConversion::merchVolumeMethods()`). `"boudewynSplit"` (the module's default since 0.4.0): stemwood share keyed by biomass (NFI Tables 6_tb and 7_tb), merchantable share, inverse of Boudewyn's eq. 1; `"boudewynInverse"`: the exact inverse of Boudewyn et al. (2007), the conversion of module versions 0.2 to 0.3 and of the earlier ws3 runs here, which it reproduces to within rounding (TSA 40, 2025–2035, seed 1: one cached curve value differs by 7.9e-7 relative, at a curve jump; planned and applied outputs identical); `"boudewynHybrid"`: Table 6_tb stemwood, inverse of eq. 2–3 and 1; `merchVolumeMethods()` lists them all. The module checks the name at init. Besides the NFI tables (nfi.nfis.org), the default `"boudewynSplit"` reads `merchantabilityParams.csv` (its merchantable share), a public Google Drive file (drive.google.com, no sign-in) that `prepInputs()` downloads on first use, so that host must be reachable. `.planner = "ws3"` with `.yieldSource = "landr"` only (another value with another planner or curve source stops the run); recorded in the run manifest (`volumeConversion`, `NA` without LandR's curves); set near the top of `global.R`, as `.yieldSource` is |
+| `.volumeConversionCompare` | `character(0)` | further conversion methods for comparison (`biomass_yieldTablesWS3`'s `volumeConversionCompare`), e.g. `c("boudewynInverse", "boudewynHybrid")`: the module converts every curve with each of them too, into its output `yieldCurvesCompare`; the plan uses `.volumeConversion`'s curves only. With any, the run saves `yieldCurvesCompare_year<YYYY>.rds` and `yieldCurves_year<YYYY>.rds` (the plan's curves; `conversion` names the method) in its output folder at each ws3 plan (2025, 2035, ...). Empty: no comparison, and neither file is saved. As `.volumeConversion`: LandR's curves only; recorded in the run manifest (`volumeConversionCompare`, the names joined by ", ", `""` for none) |
 | `.harvestAreaTarget` | `NA` | harvested area per year in true ha, for either planner (see [A common harvested area](#a-common-harvested-area)); `NA` keeps each planner's own harvest level |
 | `.fire` | `"none"` | fire: `"none"`, `"scfm"` or `"fireSense"` (configured, needs its own package library, not yet run: see docs/fire.md) (scfm burns; the burned cells become applied wildfire rows, lose their cohorts and regenerate by LandR's serotiny and resprouting, in the fire year; see [docs/fire.md](docs/fire.md)); set near the top of `global.R`, as `.planner` is |
 | `.climate` | `"projected"` | climate of a fireSense run: `"projected"` (each year its own year of canClimateData's projection, CNRM-ESM2-1 SSP3-7.0) or `"historical"` (each year an observed year drawn from the fit years 1986–2024, seeded by `.seed`; the fire regime of the fitting period, comparable with scfm). `.fire = "fireSense"` only; see [docs/fire.md](docs/fire.md#climate-climate); set near the top of `global.R` |
@@ -93,7 +95,7 @@ Each run writes to its own folder,
 `outputs/<unit>/<harvestType>_R<rotationAge>/<prescription>/rep<rep>/` (`natural` when
 `.prescription` is `NA`); the yearly planned, applied and mass-balance tables are in its
 `disturbanceTable/` folder. Settings not in the folder name (`.endYear`, `.bcLevel`, `.thlbAge`,
-`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.yieldSource`, `.harvestAreaTarget`, `.fire`, `.seed`) do not change it, so runs that differ
+`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.yieldSource`, `.volumeConversion`, `.volumeConversionCompare`, `.harvestAreaTarget`, `.fire`, `.seed`) do not change it, so runs that differ
 only in those need different `.rep` values or a different `outputRoot`.
 
 `harvestConstraints_BC` also writes, in the run's output folder, `harvestConstraintZones.tif` (one
@@ -553,8 +555,14 @@ little THLB. Forested area is the zone's pixels with a `standInventory` row (end
 
 ## Results: the ws3 planner (TSA 40, 2025–2035)
 
+The ws3 results in this section and the sections below were produced before `biomass_yieldTablesWS3`
+0.4.0, with LandR's curves converted by the exact inverse of Boudewyn et al. (2007), which is
+`.volumeConversion = "boudewynInverse"` now; the default is now `"boudewynSplit"`, which gives other
+curves, plans and harvests. The commands below therefore set `.volumeConversion <- "boudewynInverse"`
+(other pins have moved since too).
+
 Run W was made with biomass_ws3Harvest at 30f170d, before the module kept its cut cells across plans
-(see run W2 below for the current pin). Run W: `.planner <- "ws3"`, seed 1, natural regeneration, the defaults otherwise; compared with run
+(see run W2 below for the current pin). Run W: `.planner <- "ws3"` (with the exact-inverse conversion, as above), seed 1, natural regeneration, the defaults otherwise; compared with run
 B above (`simpleHarvestPlanning`, same seed, same THLB, constraints and inventory). Areas are true
 cell areas; removed biomass is the applied rows' `removedB` times the true cell area.
 
@@ -630,7 +638,7 @@ The tables are printed by `scripts/check-2c.R`, which also writes `perYear.csv` 
 `scripts/runMeasured.sh logs/run-2c-simple.log 'outputRoot <- "outputs/check-2c-simple"; source("global.R")'`):
 
 ```sh
-scripts/runMeasured.sh logs/run-2c-W.log '.planner <- "ws3"; outputRoot <- "outputs/check-2c-ws3"; source("global.R"); source("scripts/saveRunObjects.R")'
+scripts/runMeasured.sh logs/run-2c-W.log '.planner <- "ws3"; .volumeConversion <- "boudewynInverse"; outputRoot <- "outputs/check-2c-ws3"; source("global.R"); source("scripts/saveRunObjects.R")'
 Rscript --no-init-file scripts/check-2c.R   # needs data.table and terra
 ```
 
@@ -639,7 +647,7 @@ Rscript --no-init-file scripts/check-2c.R   # needs data.table and terra
 Run W2: as run W, with biomass_ws3Harvest at ef77410, which keeps its cut cells across plans (a cut
 cell with no cohorts at a later plan enters it in its zones as a young, never-harvested stand aged
 since its cut), to 2044, so that it covers two full plans (2025 and 2035):
-`scripts/runMeasured.sh logs/run-2c-W2.log '.planner <- "ws3"; .endYear <- 2044; outputRoot <- "outputs/check-2c-ws3-2044"; source("global.R"); source("scripts/saveRunObjects.R")'`,
+`scripts/runMeasured.sh logs/run-2c-W2.log '.planner <- "ws3"; .volumeConversion <- "boudewynInverse"; .endYear <- 2044; outputRoot <- "outputs/check-2c-ws3-2044"; source("global.R"); source("scripts/saveRunObjects.R")'`,
 then `Rscript --no-init-file scripts/check-2c.R outputs check-2c-ws3-2044`.
 
 | | W2 (ws3, 2025–2044) |
@@ -692,7 +700,7 @@ Both runs with standInventory_LandR at 3de072f, which fills `yearsSinceDisturban
 biomass_ws3Harvest at b01f64a, which builds its ws3 model at the first plan and counts young area by
 `min(age, yearsSinceDisturbance)`; seed 1, natural regeneration. They simulated with
 integrationSchemas 0.2.0, not 0.3.0 (see the last point below):
-- W3: `scripts/runMeasured.sh logs/run-ysd-W2.log '.planner <- "ws3"; .endYear <- 2044; outputRoot <- "outputs/check-2c-ws3-2044-ysd"; source("global.R"); source("scripts/saveRunObjects.R")'`
+- W3: `scripts/runMeasured.sh logs/run-ysd-W2.log '.planner <- "ws3"; .volumeConversion <- "boudewynInverse"; .endYear <- 2044; outputRoot <- "outputs/check-2c-ws3-2044-ysd"; source("global.R"); source("scripts/saveRunObjects.R")'`
   (run W2's settings, 2025–2044).
 - B2: `scripts/runMeasured.sh logs/run-ysd-B.log 'outputRoot <- "outputs/check-2c-simple-ysd"; source("global.R"); source("scripts/saveRunObjects.R")'`
   (the defaults: `simpleHarvestPlanning`, 2025–2035).
@@ -774,7 +782,7 @@ Run W3's settings to 2050, so that a third plan (2045) reads an inventory in whi
 carry `yearsSinceDisturbance`, at the project's current pins (biomass_ws3Harvest b01f64a,
 standInventory_LandR 3de072f, harvestConstraints_BC 801e4db, integrationSchemas 0.3.0 at ade0c04,
 checked after setup); seed 1, natural regeneration:
-`scripts/runMeasured.sh logs/run-2c-W4.log '.planner <- "ws3"; .endYear <- 2050; outputRoot <- "outputs/check-2c-ws3-2050"; source("global.R"); source("scripts/saveRunObjects.R")'`,
+`scripts/runMeasured.sh logs/run-2c-W4.log '.planner <- "ws3"; .volumeConversion <- "boudewynInverse"; .endYear <- 2050; outputRoot <- "outputs/check-2c-ws3-2050"; source("global.R"); source("scripts/saveRunObjects.R")'`,
 then `Rscript --no-init-file scripts/check-2c.R outputs check-2c-ws3-2050 none check-2c-ws3-2044-ysd`
 (log: `logs/check-2c-W4.log`).
 
@@ -833,7 +841,7 @@ Boudewyn lookup (western redcedar `Thuj_pli`, CANFI 702, and western hemlock `Ts
 TSA 40 has neither). Seed 1, natural regeneration, otherwise the defaults:
 
 ```sh
-scripts/runMeasured.sh logs/run-tsa11-ws3-2050.log '.unit <- "TSA11"; .planner <- "ws3"; .endYear <- 2050; outputRoot <- "outputs/tsa11-ws3-2050"; source("global.R"); source("scripts/saveRunObjects.R")'
+scripts/runMeasured.sh logs/run-tsa11-ws3-2050.log '.unit <- "TSA11"; .planner <- "ws3"; .volumeConversion <- "boudewynInverse"; .endYear <- 2050; outputRoot <- "outputs/tsa11-ws3-2050"; source("global.R"); source("scripts/saveRunObjects.R")'
 scripts/runMeasured.sh logs/run-tsa11-simple-2035.log '.unit <- "TSA11"; .planner <- "simple"; .endYear <- 2035; outputRoot <- "outputs/tsa11-simple-2035"; source("global.R"); source("scripts/saveRunObjects.R")'
 Rscript --no-init-file scripts/check-run.R outputs/tsa11-ws3-2050/TSA11/clearcut_R100/natural/rep1 logs/run-tsa11-ws3-2050.log
 Rscript --no-init-file scripts/check-run.R outputs/tsa11-simple-2035/TSA11/clearcut_R100/natural/rep1 logs/run-tsa11-simple-2035.log
@@ -876,7 +884,8 @@ other units' official THLB inside the study area is less than 1 400 ha in total 
 
 Both planners run with `.harvestAreaTarget <- 9847` (ha per year), the mean yearly area of the
 simple planner's Hanzlik run on TSA 40 in 2025–2035 (run B above: 108,315 ha in 11 years,
-recomputed from its applied rows). Everything else is at the defaults, `.endYear <- 2050`, seed 1.
+recomputed from its applied rows). Everything else is at the defaults of the time (ws3's curves: the
+exact-inverse conversion, `.volumeConversion = "boudewynInverse"` now), `.endYear <- 2050`, seed 1.
 Measured with `scripts/check-run.R` and `scripts/compare-runs.R` (new: harvested area, removed
 biomass and ws3's planned volume per year, THLB age classes, zone shares, time and memory).
 

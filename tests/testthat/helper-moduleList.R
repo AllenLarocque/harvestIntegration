@@ -83,10 +83,12 @@ globalSetupOptions <- function() {
   stop("no setupProject(options = ) in global.R")
 }
 
-## The `params` argument of global.R's setupProject() call, evaluated for a `.fire`, `.planner` and
-## `.unit` (the other settings at global.R's defaults) without running setupProject(), and kept to the
-## run's modules as global.R keeps them after setupProject()
-globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40") {
+## The `params` argument of global.R's setupProject() call, evaluated for a `.fire`, `.planner`,
+## `.unit`, `.volumeConversion` and `.volumeConversionCompare` (the other settings at global.R's
+## defaults) without running setupProject(), and kept to the run's modules as global.R keeps them
+## after setupProject()
+globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40",
+                         volumeConversion = "boudewynSplit", volumeConversionCompare = character(0)) {
   root <- testthat::test_path("..", "..")
   env <- new.env(parent = globalenv())
   sys.source(file.path(root, "R", "launcherSetup.R"), envir = env)
@@ -96,6 +98,7 @@ globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40") {
                 .thlbMethod = "matchArea", .standInventory = TRUE, .includeDeferrals = FALSE,
                 .prescription = NA_character_, .harvestAreaTarget = NA_real_, .seed = 1L,
                 .climate = "projected", .fireMultiplier = 1, .fireSenseIgnitionClimate = character(0),
+                .volumeConversion = volumeConversion, .volumeConversionCompare = volumeConversionCompare,
                 startYear = 2025, ws3PeriodLength = 10L, siteQualityBins = c(0.33, 0.67)), env)
   findParams <- function(e) {
     if (!is.call(e)) return(NULL)
@@ -114,4 +117,27 @@ globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40") {
     }
   }
   stop("no setupProject(params = ) in global.R")
+}
+
+## The `outputs` argument of global.R's setupProject() call, evaluated for a `.fire`, `.planner`,
+## `.endYear` and `.volumeConversionCompare` without running setupProject()
+globalOutputs <- function(fire, planner, volumeConversionCompare = character(0), endYear = 2035) {
+  root <- testthat::test_path("..", "..")
+  env <- new.env(parent = globalenv())
+  list2env(list(.fire = fire, .planner = planner, .endYear = endYear,
+                .volumeConversionCompare = volumeConversionCompare, ws3PeriodLength = 10L,
+                times = list(start = 2025, end = endYear)), env)
+  findOutputs <- function(e) {
+    if (!is.call(e)) return(NULL)
+    if (!is.null(names(e)) && "outputs" %in% names(e) &&
+        identical(deparse(e[[1]]), "SpaDES.project::setupProject"))
+      return(e[["outputs"]])
+    for (a in as.list(e)[-1]) { m <- findOutputs(a); if (!is.null(m)) return(m) }
+    NULL
+  }
+  for (e in parse(file.path(root, "global.R"), keep.source = FALSE)) {
+    m <- findOutputs(e)
+    if (!is.null(m)) return(eval(m, env))
+  }
+  stop("no setupProject(outputs = ) in global.R")
 }
