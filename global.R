@@ -166,6 +166,10 @@ out <- SpaDES.project::setupProject(
                , "AllenLarocque/disturbanceTable@1c7e598250e005df4d21762e9a79dccfc18b04e6" # the disturbance table the chain shares
                , "AllenLarocque/integrationSchemas@10e542c34c326820d4dd20d374f117730c82744a (>= 0.5.0)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9053)" # development, 2026-11-27
+               , "PredictiveEcology/reproducible@1a2db64f01a9cc44b93673a206de100b0123aff2 (>= 3.3.0.9000)" # development, 2026-12-10, for every setting:
+                                                                                         # it has the resume of a cut-short download (PE #692) that fireSense's
+                                                                                         # NBAC download needs, and meets every module's and package's floor
+                                                                                         # (forestInputs >= 3.2.1.9103), so no run installs another version
                , "PredictiveEcology/timberSupply@4659232d9ef63e1c8ef81885ab8a8be200686b21 (>= 0.0.0.9005)" # development, 2026-11-24; bcManagementUnit(), as harvestConstraints_BC needs
                , landrPackage(.fire)                                           # the SCANFI grid below (R/fire.R)
                , "terra", "sf", "data.table"
