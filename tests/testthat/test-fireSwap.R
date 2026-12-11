@@ -179,6 +179,16 @@ test_that("the scfm pin matches the modules/scfm gitlink", {
   expect_true(all(grepl(paste0("@", scfmCommit, "/modules/"), fireModules("scfm"))))
 })
 
+test_that("the climateYear pin matches the modules/climateYear gitlink and the .gitmodules URL", {
+  root <- normalizePath(testthat::test_path("..", ".."))
+  skip_if_not(file.exists(file.path(root, ".git")), "not a git checkout")
+  gitlink <- system2("git", c("-C", shQuote(root), "ls-files", "-s", "modules/climateYear"), stdout = TRUE)
+  expect_match(paste(gitlink, collapse = ""), climateModuleCommits[["climateYear"]], fixed = TRUE)
+  url <- system2("git", c("config", "-f", shQuote(file.path(root, ".gitmodules")),
+                          "submodule.modules/climateYear.url"), stdout = TRUE)
+  expect_identical(url, paste0("https://github.com/", fireModuleAccounts[["climateYear"]], "/climateYear"))
+})
+
 test_that("only fireSense changes the vegetation and LandR pins, and it needs its own library", {
   for (fire in c("none", "scfm")) {
     expect_identical(vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", fire),

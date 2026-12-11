@@ -96,7 +96,7 @@ and `"projected-endOfCentury"` stop with an error.
 climateYear comes from Allen's fork (AllenLarocque/climateYear, branch
 `experiment/keep-available-years-firesense-climatedata`), which adds `keepAvailableYears`. A checkout
 made before the switch still fetches from PredictiveEcology and may stay at the old commit, which
-ignores `keepAvailableYears`; a fireSense run then stops after setupProject() (`checkClimateYearCheckout()`).
+ignores `keepAvailableYears`; a fireSense run then stops after setupProject() (`checkClimateYearCheckout()`). The pinned commit lives only on that branch (it is never merged), so the branch must be kept.
 Move it once, in the project folder:
 
 ```sh
