@@ -61,12 +61,15 @@ fire <- !is.null(man$fire) && !identical(man$fire, "none")
 notApplied <- fire && identical(man$fireApply, "FALSE")
 if (notApplied) {
   fire <- FALSE
+  ## the burn maps of the manifest's years only
+  runYears <- seq(as.integer(man$startYear), as.integer(man$endYear))
   burnFiles <- list.files(d, pattern = "^rstCurrentBurn_year[0-9]{4}\\.tif$", full.names = TRUE)
+  burnFiles <- burnFiles[as.integer(sub("^rstCurrentBurn_year([0-9]{4})\\.tif$", "\\1", basename(burnFiles))) %in% runYears]
   burnCells <- vapply(burnFiles, function(f) { v <- terra::values(terra::rast(f), mat = FALSE)
                                                sum(!is.na(v) & v > 0) }, numeric(1))
   fireRowFiles <- tryCatch(disturbanceTableFiles(d, "appliedFire"), error = function(e) character(0))
   burnYears <- as.integer(sub("^rstCurrentBurn_year([0-9]{4})\\.tif$", "\\1", basename(burnFiles)))
-  missingBurnYears <- setdiff(seq(as.integer(man$startYear), as.integer(man$endYear)), burnYears)
+  missingBurnYears <- setdiff(runYears, burnYears)
   cat("\n== Fire model ran, burns not applied (.fireApply = FALSE) ==\n")
   cat("burn-map cells over all years:", sum(burnCells), "; applied fire files:", length(fireRowFiles),
       "; years without a burn map:", length(missingBurnYears), "\n")
