@@ -74,6 +74,10 @@ checkFireMultiplier(.fireMultiplier, .fire)
 ## whose zone 9.1.1 ignition fit uses it. Empty (default): fireSense's own list, as before.
 if (!exists(".fireSenseIgnitionClimate")) .fireSenseIgnitionClimate <- character(0)
 checkFireSenseIgnitionClimate(.fireSenseIgnitionClimate, .fire)
+## Whether the fire model's burns change the forest (R/fire.R, checkFireApply()): TRUE (default), as
+## before; FALSE runs the fire model's set-up and calculations without applying its burns.
+if (!exists(".fireApply")) .fireApply <- TRUE
+checkFireApply(.fireApply, .fire)
 startYear <- 2025      # the first simulated year; also ws3's period 0
 ws3PeriodLength <- 10L # years per ws3 planning period, and between its plans (ws3 planner only)
 ## Site-quality bins (a cohort's maxANPP as a share of its species' largest: low / med / high), set once
@@ -115,6 +119,7 @@ out <- SpaDES.project::setupProject(
   .climate = .climate,
   .fireMultiplier = .fireMultiplier,
   .fireSenseIgnitionClimate = .fireSenseIgnitionClimate,
+  .fireApply = .fireApply,
   .rep = .rep,
   .seed = .seed,
   .overwrite = .overwrite,
@@ -237,7 +242,7 @@ out <- SpaDES.project::setupProject(
                               ## plan's allocation, so runs with the same .seed place the same cells
                               pythonSeed = as.integer(.seed)),
     disturbanceApply_LandR = list(checkMassBalance = TRUE)    # massBalance_<year>.csv next to planned/applied
-  ) |> utils::modifyList(fireParams(.fire, climate = .climate, seed = .seed, fireMultiplier = .fireMultiplier)),  # the fire slot's parameters (R/fire.R); none for "none"
+  ) |> utils::modifyList(fireParams(.fire, climate = .climate, seed = .seed, fireMultiplier = .fireMultiplier, apply = .fireApply)),  # the fire slot's parameters (R/fire.R); none for "none"
   ## objects; each may use the ones above it. The area, in longitude/latitude: the management unit from
   ## the BC Data Catalogue, downloaded once through prepInputs() (R/studyArea.R)
   .area = bcManagementUnitArea(.unit, destinationPath = paths$inputPath),
@@ -338,7 +343,7 @@ if (isTRUE(doRun)) {
   prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
                     ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".harvestAreaTarget",
-                    ".fire", ".climate", ".fireMultiplier", ".fireSenseIgnitionClimate", ".rep", ".seed")
+                    ".fire", ".climate", ".fireMultiplier", ".fireSenseIgnitionClimate", ".fireApply", ".rep", ".seed")
   runSettings <- stats::setNames(out[settingNames], sub("^\\.", "", settingNames))
   ## the manifest holds one value per setting: the extra ignition variables as one string ("" = none)
   runSettings$fireSenseIgnitionClimate <- ignitionClimateManifestValue(runSettings$fireSenseIgnitionClimate)

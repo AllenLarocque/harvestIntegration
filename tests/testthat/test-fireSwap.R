@@ -60,9 +60,11 @@ fireLandscape <- function() {
 ## A simulation of `fire` ("scfm" or "fireSense"): cells 2, 3 and 10 burn in year 1, nothing in
 ## year 2. The configuration is the project's (fireParams()); the two differ only in the module list
 ## and the priorities that follow the burn priority.
-fireSim <- function(fire, end = 2) {
+fireSim <- function(fire, end = 2, apply = TRUE) {
   producer <- fireProducer(fire)
-  params <- fireFrameworkParams(fire)[c("disturbanceApply_LandR", "regenerate_LandR")]
+  ## the framework parameters as fireParams() gives them (none with apply = FALSE)
+  params <- fireParams(fire, apply = apply)[c("disturbanceApply_LandR", "regenerate_LandR")]
+  params <- params[!vapply(params, is.null, logical(1))]
   params$disturbanceApply_LandR$checkMassBalance <- TRUE
   params[[producer]] <- list(burnYears = 1, burnCells = c(2L, 3L, 10L))
   params$.globals <- list(verbose = FALSE)
@@ -220,6 +222,50 @@ test_that(".climate: 'projected' adds nothing; 'historical' samples observed fit
   expect_error(checkClimate("historical", "scfm"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
   expect_error(fireParams("none", climate = "historical"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
   expect_identical(checkClimate("projected", "scfm"), "projected")
+})
+
+test_that(".fireApply: TRUE adds nothing; FALSE drops the framework fire events, keeps the fire model", {
+  for (f in c("none", "scfm", "fireSense"))
+    expect_identical(fireParams(f, apply = TRUE), fireParams(f), info = f)
+  for (f in c("scfm", "fireSense")) {
+    on <- fireParams(f); off <- fireParams(f, apply = FALSE)
+    framework <- names(fireFrameworkParams(f))
+    expect_false(any(framework %in% names(off)), info = f)
+    expect_identical(off, on[setdiff(names(on), framework)], info = f)
+  }
+  expect_identical(fireParams("fireSense", climate = "historical", seed = 3L, apply = FALSE)$climateYear,
+                   fireParams("fireSense", climate = "historical", seed = 3L)$climateYear)
+  expect_error(checkFireApply(FALSE, "none"), "not \"none\"", fixed = TRUE)
+  expect_error(checkFireApply(NA, "scfm"), "TRUE or FALSE", fixed = TRUE)
+  expect_error(checkFireApply("no", "scfm"), "TRUE or FALSE", fixed = TRUE)
+  expect_identical(checkFireApply(TRUE, "none"), TRUE)
+  ## global.R passes .fireApply on to fireParams()
+  for (f in c("scfm", "fireSense")) {
+    on <- globalParams(f, "simple"); off <- globalParams(f, "simple", fireApply = FALSE)
+    expect_identical(on$disturbanceApply_LandR$fireApplyPriority, fireEventPriorities(f)$apply, info = f)
+    expect_null(off$disturbanceApply_LandR$fireApplyPriority)
+    expect_null(off$regenerate_LandR$postFireRegenPriority)
+    expect_null(off$standInventory_LandR$standReplacingTypes)
+  }
+  ## ... and records it in the run manifest
+  g <- paste(readLines(testthat::test_path("..", "..", "global.R")), collapse = "\n")
+  expect_match(g, "apply = .fireApply", fixed = TRUE)
+  expect_match(g, "\".fireApply\", \".rep\"", fixed = TRUE)
+})
+
+test_that(".fireApply = FALSE: the fire burns but the forest is untouched", {
+  for (fire in c("scfm", "fireSense")) {
+    set.seed(1)
+    sim <- SpaDES.core::spades(fireSim(fire, end = 1, apply = FALSE), debug = FALSE)
+    done <- SpaDES.core::completed(sim)
+    expect_true(any(done$moduleName == fireProducer(fire) & done$eventType == "burn"), info = fire)
+    expect_false(any(done$eventType %in% c("applyFire", "postFireRegen")), info = fire)
+    expect_true(sum(terra::values(sim$rstCurrentBurn, mat = FALSE) > 0, na.rm = TRUE) > 0, info = fire)
+    expect_false(file.exists(file.path(SpaDES.core::outputPath(sim), "disturbanceTable", "appliedFire_1.csv")))
+    before <- fireLandscape()
+    expect_identical(cellCohorts(sim$cohortData, sim$pixelGroupMap),
+                     cellCohorts(before$cohortData, before$pixelGroupMap), info = fire)
+  }
 })
 
 test_that(".fireMultiplier: 1 adds nothing; another value sets scfmDataPrep's fireMultiplier (scfm only)", {
