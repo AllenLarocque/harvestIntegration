@@ -301,6 +301,10 @@ out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules
 ## in the module folder setupProject() has checked out; the module path can hold several folders)
 checkYieldSource(.yieldSource, out$.planner, out$.unit, modulePath = out$paths$modulePath)
 
+## fireSense: climateYear must be checked out at its pin, Allen's fork (R/fire.R); an older checkout
+## would ignore the "projected-endOfCentury" parameters
+checkClimateYearCheckout(.fire, out$paths$modulePath)
+
 ## the integrationSchemas the pin above installs; a module pinning an older commit can downgrade it
 checkPackageVersion("integrationSchemas", integrationSchemasVersion)  # R/launcherSetup.R
 

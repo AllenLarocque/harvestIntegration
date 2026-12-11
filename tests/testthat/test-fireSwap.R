@@ -389,3 +389,27 @@ test_that("fireSense's species table merges the hybrid spruce; other settings ge
   expect_error(fireSenseSppEquiv("sa", "in", speciesInStudyArea = unmerged), "Pice_eng_gla")
   expect_error(fireSenseSppEquiv("sa", "in", speciesInStudyArea = function(...) list()), "no sppEquiv")
 })
+
+test_that("checkClimateYearCheckout(): fireSense stops unless climateYear is at its pin", {
+  skip_if(!nzchar(Sys.which("git")), "git not available")
+  root <- withr::local_tempdir()
+  dir.create(file.path(root, "a"))
+  repo <- file.path(root, "b", "climateYear")
+  dir.create(repo, recursive = TRUE)
+  git <- function(...) system2("git", c("-C", shQuote(repo), ...), stdout = TRUE, stderr = TRUE)
+  git("init", "-q")
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
+  head <- git("rev-parse", "HEAD")
+  paths <- file.path(root, c("a", "b"))
+  ## other fire settings: no check
+  expect_identical(checkClimateYearCheckout("none", paths, pin = "0"), NA_character_)
+  expect_identical(checkClimateYearCheckout("scfm", character(), pin = "0"), NA_character_)
+  ## found in the second module folder, at its pin
+  expect_identical(checkClimateYearCheckout("fireSense", paths, pin = head), head)
+  ## another commit, or no checkout: stops with the remedy
+  expect_error(checkClimateYearCheckout("fireSense", paths, pin = strrep("0", 40)),
+               "git submodule sync -- modules/climateYear")
+  expect_error(checkClimateYearCheckout("fireSense", file.path(root, "a"), pin = head), "unknown commit")
+  ## the default pin is the fork's
+  expect_identical(formals(checkClimateYearCheckout)$pin, quote(climateModuleCommits[["climateYear"]]))
+})

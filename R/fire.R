@@ -243,6 +243,26 @@ checkClimate <- function(climate, fire) {
   climate
 }
 
+## fireSense: stops unless the climateYear folder setupProject() has checked out (in one of the
+## `modulePath` folders) is at its pin. A checkout made when climateYear came from PredictiveEcology
+## can stay at the old commit (setupProject() does not move a submodule to a commit its remote lacks),
+## and that commit ignores `keepAvailableYears`, so "projected-endOfCentury" would draw 2025-2070 too.
+checkClimateYearCheckout <- function(fire, modulePath, pin = climateModuleCommits[["climateYear"]]) {
+  if (!identical(fire, "fireSense")) return(invisible(NA_character_))
+  dirs <- file.path(modulePath, "climateYear")
+  dir <- dirs[dir.exists(dirs)][1]
+  head <- if (is.na(dir)) NA_character_ else
+    suppressWarnings(tryCatch(system2("git", c("-C", shQuote(dir), "rev-parse", "HEAD"), stdout = TRUE,
+                                      stderr = FALSE)[1], error = function(e) NA_character_))
+  if (!identical(head, pin))
+    stop("modules/climateYear is at ", if (is.na(head) || !length(head)) "an unknown commit" else head,
+         ", not its pin ", pin, " (AllenLarocque/climateYear). In the project folder run:\n",
+         "  git submodule sync -- modules/climateYear\n",
+         "  git submodule update --init -- modules/climateYear\n",
+         "then start the run again (docs/fire.md)", call. = FALSE)
+  invisible(head)
+}
+
 ## climateYear's parameters for `climate` (none for "projected")
 climateParams <- function(climate, seed = 1L) {
   if (climate == "projected") return(list())

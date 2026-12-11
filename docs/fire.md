@@ -86,12 +86,23 @@ and its source for every year).
 | `.climate` | Each simulation year's climate | Parameters added |
 |---|---|---|
 | `"projected"` (default) | its own year of the projection (2025 uses 2025). The projection ends in 2100: later years are drawn at random from all available years (climateYear's default) | none: runs are as before |
-| `"projected-endOfCentury"` | as `"projected"` to 2100; each later year a projected year drawn from 2071–2100 (`endOfCenturyClimateYears`), the projection's last 30 years: the climate held at the end of the century. Needs climateYear's `keepAvailableYears` (AllenLarocque/climateYear#3) | `climateYear`: `samplingRange = 2071:2100`, `yearSeed = .seed`, `keepAvailableYears = TRUE` |
+| `"projected-endOfCentury"` | as `"projected"` to 2100; each later year a projected year drawn from 2071–2100 (`endOfCenturyClimateYears`), the projection's last 30 years: the climate held at the end of the century. A year before 2071 without its own layer in every climate variable is drawn from 2071–2100 too (climateYear names such years once); a year of 2071–2100 missing from the data stops the run. Needs climateYear's `keepAvailableYears` (AllenLarocque/climateYear#3) | `climateYear`: `samplingRange = 2071:2100`, `yearSeed = .seed`, `keepAvailableYears = TRUE` |
 | `"historical"` | an observed year drawn from the fit years 1986–2024 (`historicalClimateYears`, `R/fire.R`); the fire regime of the fitting period, the basis scfm is calibrated on | `climateYear`: `samplingRange = 1986:2024`, `yearSeed = .seed` |
 
 With `yearSeed`, the sequence of drawn years depends only on `.seed`, not on the run's other random
 numbers. `.climate` applies to `.fire = "fireSense"` only; with `"none"` or `"scfm"`, `"historical"`
-stops with an error.
+and `"projected-endOfCentury"` stop with an error.
+
+climateYear comes from Allen's fork (AllenLarocque/climateYear, branch
+`experiment/keep-available-years-firesense-climatedata`), which adds `keepAvailableYears`. A checkout
+made before the switch still fetches from PredictiveEcology and may stay at the old commit, which
+ignores `keepAvailableYears`; a fireSense run then stops after setupProject() (`checkClimateYearCheckout()`).
+Move it once, in the project folder:
+
+```sh
+git submodule sync -- modules/climateYear
+git submodule update --init -- modules/climateYear
+```
 
 canClimateData's `projectedType = "hindcast"` is not used for this: in this project
 `fireSense_dataPrepFit` supplies `climateVariables`, and hindcast mode then resamples the projected
