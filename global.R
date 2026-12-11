@@ -326,6 +326,14 @@ initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData
                "disturbanceApply_LandR", "regenerate_LandR", fireInitOrder)
 out$loadOrder <- union(intersect(initOrder, unlist(out$modules)), unlist(out$modules))
 
+## Biomass_yieldTables grows its yield-curve cohorts with Biomass_core. Its default
+## (moduleNameAndBranch "PredictiveEcology/Biomass_core@development (>= 1.3.9)") downloads that branch's
+## head from GitHub into its own submodules/ folder whenever its init is not taken from the cache: code
+## that is not pinned, and a network call. NULL makes it run the project's own Biomass_core, pinned
+## above (fireSense: modsForFireSense). Set on out$params after setupProject(), which could drop a NULL.
+if (!is.null(out$params$Biomass_yieldTables))
+  out$params$Biomass_yieldTables["moduleNameAndBranch"] <- list(NULL)
+
 if (isTRUE(doRun)) {
   ## Run manifest (R/checks.R): refuse a folder with an earlier run's yearly files (unless .overwrite),
   ## record the run as "running", and as "completed" once it has finished; the checks read only
