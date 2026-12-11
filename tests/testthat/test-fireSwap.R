@@ -189,10 +189,9 @@ test_that("only fireSense changes the vegetation and LandR pins, and it needs it
   expect_identical(vegetationModule("Biomass_core", "ea4d586", "fireSense"),
                    paste0("PredictiveEcology/Biomass_core@", fireSenseVegetationCommits[["Biomass_core"]]))
   expect_match(landrPackage("fireSense"), fireSenseLandRCommit, fixed = TRUE)
-  ## reproducible is pinned (resume of a cut-short download) for fireSense only
-  expect_false(any(grepl("reproducible", firePackages("scfm"))))
-  expect_true(fireSenseReproduciblePackage %in% firePackages("fireSense"))
-  expect_match(fireSenseReproduciblePackage, "^AllenLarocque/reproducible@[0-9a-f]{40} ")
+  ## reproducible is pinned once, in global.R, for every setting (no fire-specific version)
+  for (fire in c("none", "scfm", "fireSense")) expect_false(any(grepl("reproducible", firePackages(fire))))
+  expect_false(exists("fireSenseReproduciblePackage"))
   expect_error(checkFireLibrary("fireSense", userDataDir = ""), "its own package library")
   expect_silent(checkFireLibrary("fireSense", userDataDir = "/tmp/x"))
   ## fireSense's modules are pinned by commit
