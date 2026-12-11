@@ -179,6 +179,16 @@ test_that("the scfm pin matches the modules/scfm gitlink", {
   expect_true(all(grepl(paste0("@", scfmCommit, "/modules/"), fireModules("scfm"))))
 })
 
+test_that("the climateYear pin matches the modules/climateYear gitlink and the .gitmodules URL", {
+  root <- normalizePath(testthat::test_path("..", ".."))
+  skip_if_not(file.exists(file.path(root, ".git")), "not a git checkout")
+  gitlink <- system2("git", c("-C", shQuote(root), "ls-files", "-s", "modules/climateYear"), stdout = TRUE)
+  expect_match(paste(gitlink, collapse = ""), climateModuleCommits[["climateYear"]], fixed = TRUE)
+  url <- system2("git", c("config", "-f", shQuote(file.path(root, ".gitmodules")),
+                          "submodule.modules/climateYear.url"), stdout = TRUE)
+  expect_identical(url, paste0("https://github.com/", fireModuleAccounts[["climateYear"]], "/climateYear"))
+})
+
 test_that("only fireSense changes the vegetation and LandR pins, and it needs its own library", {
   for (fire in c("none", "scfm")) {
     expect_identical(vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", fire),
@@ -222,6 +232,14 @@ test_that(".climate: 'projected' adds nothing; 'historical' samples observed fit
   expect_error(checkClimate("historical", "scfm"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
   expect_error(fireParams("none", climate = "historical"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
   expect_identical(checkClimate("projected", "scfm"), "projected")
+})
+
+test_that(".climate 'projected-endOfCentury': own projected years, then seeded draws from 2071-2100", {
+  e <- fireParams("fireSense", climate = "projected-endOfCentury", seed = 2L)
+  expect_identical(e[names(e) != "climateYear"], fireParams("fireSense"))
+  expect_identical(e$climateYear, list(samplingRange = 2071:2100, yearSeed = 2L, keepAvailableYears = TRUE))
+  expect_identical(checkClimate("projected-endOfCentury", "fireSense"), "projected-endOfCentury")
+  expect_error(checkClimate("projected-endOfCentury", "scfm"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
 })
 
 test_that(".fireApply: TRUE adds nothing; FALSE drops the framework fire events, keeps the fire model", {
@@ -334,6 +352,10 @@ test_that("global.R's module lists: none and scfm as before; fireSense data prep
   }
   expect_identical(fireDataPrepModules("none"), character())
   expect_identical(fireDataPrepModules("scfm"), character())
+  ## climateYear from Allen's fork (keepAvailableYears), the other fire modules from PredictiveEcology
+  m <- fireSenseModuleString(c("climateYear", "canClimateData", "fireSense_burn"))
+  expect_identical(m[1], paste0("AllenLarocque/climateYear@", climateModuleCommits[["climateYear"]]))
+  expect_true(all(startsWith(m[-1], "PredictiveEcology/")))
 })
 
 test_that("global.R's init order (loadOrder): none and scfm as before; fireSense data prep inits before Biomass_borealDataPrep", {
@@ -376,4 +398,28 @@ test_that("fireSense's species table merges the hybrid spruce; other settings ge
   unmerged <- function(...) list(sppEquiv = data.table(LandR = c("Pice_eng", "Pice_eng_gla")))
   expect_error(fireSenseSppEquiv("sa", "in", speciesInStudyArea = unmerged), "Pice_eng_gla")
   expect_error(fireSenseSppEquiv("sa", "in", speciesInStudyArea = function(...) list()), "no sppEquiv")
+})
+
+test_that("checkClimateYearCheckout(): fireSense stops unless climateYear is at its pin", {
+  skip_if(!nzchar(Sys.which("git")), "git not available")
+  root <- withr::local_tempdir()
+  dir.create(file.path(root, "a"))
+  repo <- file.path(root, "b", "climateYear")
+  dir.create(repo, recursive = TRUE)
+  git <- function(...) system2("git", c("-C", shQuote(repo), ...), stdout = TRUE, stderr = TRUE)
+  git("init", "-q")
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
+  head <- git("rev-parse", "HEAD")
+  paths <- file.path(root, c("a", "b"))
+  ## other fire settings: no check
+  expect_identical(checkClimateYearCheckout("none", paths, pin = "0"), NA_character_)
+  expect_identical(checkClimateYearCheckout("scfm", character(), pin = "0"), NA_character_)
+  ## found in the second module folder, at its pin
+  expect_identical(checkClimateYearCheckout("fireSense", paths, pin = head), head)
+  ## another commit, or no checkout: stops with the remedy
+  expect_error(checkClimateYearCheckout("fireSense", paths, pin = strrep("0", 40)),
+               "git submodule sync -- modules/climateYear")
+  expect_error(checkClimateYearCheckout("fireSense", file.path(root, "a"), pin = head), "unknown commit")
+  ## the default pin is the fork's
+  expect_identical(formals(checkClimateYearCheckout)$pin, quote(climateModuleCommits[["climateYear"]]))
 })

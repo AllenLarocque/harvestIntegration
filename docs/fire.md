@@ -86,11 +86,23 @@ and its source for every year).
 | `.climate` | Each simulation year's climate | Parameters added |
 |---|---|---|
 | `"projected"` (default) | its own year of the projection (2025 uses 2025). The projection ends in 2100: later years are drawn at random from all available years (climateYear's default) | none: runs are as before |
+| `"projected-endOfCentury"` | as `"projected"` to 2100; each later year a projected year drawn from 2071–2100 (`endOfCenturyClimateYears`), the projection's last 30 years: the climate held at the end of the century. A year before 2071 without its own layer in every climate variable is drawn from 2071–2100 too (climateYear names such years once); a year of 2071–2100 missing from the data stops the run. Needs climateYear's `keepAvailableYears` (AllenLarocque/climateYear#3) | `climateYear`: `samplingRange = 2071:2100`, `yearSeed = .seed`, `keepAvailableYears = TRUE` |
 | `"historical"` | an observed year drawn from the fit years 1986–2024 (`historicalClimateYears`, `R/fire.R`); the fire regime of the fitting period, the basis scfm is calibrated on | `climateYear`: `samplingRange = 1986:2024`, `yearSeed = .seed` |
 
 With `yearSeed`, the sequence of drawn years depends only on `.seed`, not on the run's other random
 numbers. `.climate` applies to `.fire = "fireSense"` only; with `"none"` or `"scfm"`, `"historical"`
-stops with an error.
+and `"projected-endOfCentury"` stop with an error.
+
+climateYear comes from Allen's fork (AllenLarocque/climateYear, branch
+`experiment/keep-available-years-firesense-climatedata`), which adds `keepAvailableYears`. A checkout
+made before the switch still fetches from PredictiveEcology and may stay at the old commit, which
+ignores `keepAvailableYears`; a fireSense run then stops after setupProject() (`checkClimateYearCheckout()`). The pinned commit lives only on that branch (it is never merged), so the branch must be kept.
+Move it once, in the project folder:
+
+```sh
+git submodule sync -- modules/climateYear
+git submodule update --init -- modules/climateYear
+```
 
 canClimateData's `projectedType = "hindcast"` is not used for this: in this project
 `fireSense_dataPrepFit` supplies `climateVariables`, and hindcast mode then resamples the projected
@@ -165,7 +177,7 @@ then record what was left). Keep this in mind when comparing the two models.
 
 | Item | Setting |
 |---|---|
-| Fire modules | `fireSense_ELFs` 58fdbdd, `fireSense_dataPrepFit` 4fb3a3e, `fireSense_ignitionFit` 2788c4b, `fireSense_spreadFit` c8a33c0, `fireSense_dataPrepPredict` 3e4812a, `fireSense_ignitionPredict` dbc29a6, `fireSense_spreadPredict` d4bc669, `fireSense_burn` b26bbc7; `canClimateData` 2030c52, `climateYear` c34260b (`modsForFireSense`). Full SHAs in `R/fire.R` |
+| Fire modules | `fireSense_ELFs` 58fdbdd, `fireSense_dataPrepFit` 4fb3a3e, `fireSense_ignitionFit` 2788c4b, `fireSense_spreadFit` c8a33c0, `fireSense_dataPrepPredict` 3e4812a, `fireSense_ignitionPredict` dbc29a6, `fireSense_spreadPredict` d4bc669, `fireSense_burn` b26bbc7; `canClimateData` 2030c52, `climateYear` 7f3f803 (Allen's fork, branch `experiment/keep-available-years-firesense-climatedata`: `modsForFireSense` code plus `keepAvailableYears`). Full SHAs in `R/fire.R` |
 | Fits | Predict only: the three fit modules have `doFit = FALSE` and read the newest rows of the fit ledgers (`spreadFitFilename = ignitionFitFilename = "latest"`); the predict modules take the fitted models from them |
 | Packages | fireSenseUtils 023801d (0.2.3.9201); LandR `modsForFireSense` ff8b146 (1.2.0.9068); reproducible PredictiveEcology 1a2db64 (3.3.0.9000, development 2026-12-10, pinned for every setting; has the resume of a download cut short, see "NBAC download") |
 | Module order | fireSense's data preparation (`canClimateData`, `climateYear`, `fireSense_ELFs`, `fireSense_dataPrepFit`) inits after `Biomass_speciesData` and before `Biomass_borealDataPrep` (`initOrder` in `global.R`, `fireSenseDataPrepModules`), and is listed there too (`fireDataPrepModules()`); the other fireSense modules come last (`fireModules()`). See "Module order" below. The other `.fire` settings' module lists are unchanged |

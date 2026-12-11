@@ -31,9 +31,16 @@ fireSenseModuleCommits <- c(
   fireSense_ignitionPredict = "dbc29a6375e29cbb962d4743b640b77157793a79",
   fireSense_spreadPredict   = "d4bc669fa527a654d7c9cfad942e49eb50d98320",
   fireSense_burn            = "b26bbc73a11c906b328594268e47660ede8a3cf2")
+## climateYear comes from Allen's fork: its experiment branch keep-available-years-firesense-climatedata
+## (never merged) adds `keepAvailableYears`, which "projected-endOfCentury" needs, to the
+## modsForFireSense code we ran before (c34260b), with climateData still on modsForFireSense as
+## canClimateData needs. Without `keepAvailableYears` it behaves as c34260b. The same change for
+## PredictiveEcology is AllenLarocque/climateYear#3.
 climateModuleCommits <- c(
   canClimateData = "2030c5261b962175b74660ecd690a6a96d69b7dc",
-  climateYear    = "c34260b9eeb87542d0dc8811def8253f102cbfc8")
+  climateYear    = "7f3f803afa5fa6f832af7b88ed913ea025911ab0")
+## The GitHub account each fire module comes from, when it is not PredictiveEcology
+fireModuleAccounts <- c(climateYear = "AllenLarocque")
 fireSenseUtilsPackage <- "PredictiveEcology/fireSenseUtils@023801d60ffb4bd9135810a5a9ee2bb2e5b93988 (>= 0.2.3.9182)"
 
 ## fireSense runs on the modsForFireSense branches of Biomass_borealDataPrep and Biomass_core (as the
@@ -121,7 +128,8 @@ fireSenseDataPrepModules <- c("canClimateData", "climateYear", "fireSense_ELFs",
 
 fireSenseModuleString <- function(modules) {
   commits <- c(climateModuleCommits, fireSenseModuleCommits)
-  paste0("PredictiveEcology/", modules, "@", commits[modules])
+  accounts <- ifelse(modules %in% names(fireModuleAccounts), fireModuleAccounts[modules], "PredictiveEcology")
+  paste0(accounts, "/", modules, "@", commits[modules])
 }
 
 ## The fire slot's modules listed ahead of Biomass_borealDataPrep in global.R: fireSense's
@@ -211,12 +219,19 @@ checkFireApply <- function(apply, fire) {
 ##   historical stack; its `yearSeed` (= .seed) fixes the sequence apart from the run's other random
 ##   numbers, so runs with the same .seed draw the same years. climateYearsUsed.csv in the output
 ##   folder records each year's climate year and source.
+## - "projected-endOfCentury": as "projected" to the projection's end (2100); each later year uses a
+##   projected year drawn from its last 30 years (`endOfCenturyClimateYears`, 2071-2100), seeded by
+##   .seed (climateYear's `keepAvailableYears`, AllenLarocque/climateYear#3), so runs with the same
+##   .seed draw the same years. "projected" instead draws later years at random from every available
+##   year, historical ones included, unseeded (climateYear's default).
 ## canClimateData's own `projectedType = "hindcast"` is not used: here fireSense_dataPrepFit supplies
 ## `climateVariables`, and hindcast then resamples the projected stack (future years), not observed ones.
-climateOptions <- c("projected", "historical")
+climateOptions <- c("projected", "historical", "projected-endOfCentury")
 ## the fit years: fireSenseUtils::defaultFireYears() of the pinned fireSenseUtils (1986-2024), all within
 ## the historical climate stack (1981-2024)
 historicalClimateYears <- 1986:2024
+## the projection's last 30 years, drawn from after its end in "projected-endOfCentury"
+endOfCenturyClimateYears <- 2071:2100
 
 checkClimate <- function(climate, fire) {
   if (length(climate) != 1L || is.na(climate) || !climate %in% climateOptions)
@@ -228,9 +243,32 @@ checkClimate <- function(climate, fire) {
   climate
 }
 
+## fireSense: stops unless the climateYear folder setupProject() has checked out (in one of the
+## `modulePath` folders) is at its pin. A checkout made when climateYear came from PredictiveEcology
+## can stay at the old commit (setupProject() does not move a submodule to a commit its remote lacks),
+## and that commit ignores `keepAvailableYears`, so "projected-endOfCentury" would draw 2025-2070 too.
+checkClimateYearCheckout <- function(fire, modulePath, pin = climateModuleCommits[["climateYear"]]) {
+  if (!identical(fire, "fireSense")) return(invisible(NA_character_))
+  dirs <- file.path(modulePath, "climateYear")
+  dir <- dirs[dir.exists(dirs)][1]
+  head <- if (is.na(dir)) NA_character_ else
+    suppressWarnings(tryCatch(system2("git", c("-C", shQuote(dir), "rev-parse", "HEAD"), stdout = TRUE,
+                                      stderr = FALSE)[1], error = function(e) NA_character_))
+  if (!identical(head, pin))
+    stop("modules/climateYear is at ", if (is.na(head) || !length(head)) "an unknown commit" else head,
+         ", not its pin ", pin, " (AllenLarocque/climateYear). In the project folder run:\n",
+         "  git submodule sync -- modules/climateYear\n",
+         "  git submodule update --init -- modules/climateYear\n",
+         "then start the run again (docs/fire.md)", call. = FALSE)
+  invisible(head)
+}
+
 ## climateYear's parameters for `climate` (none for "projected")
 climateParams <- function(climate, seed = 1L) {
   if (climate == "projected") return(list())
+  if (climate == "projected-endOfCentury")
+    return(list(climateYear = list(samplingRange = endOfCenturyClimateYears, yearSeed = as.integer(seed),
+                                   keepAvailableYears = TRUE)))
   list(climateYear = list(samplingRange = historicalClimateYears, yearSeed = as.integer(seed)))
 }
 
