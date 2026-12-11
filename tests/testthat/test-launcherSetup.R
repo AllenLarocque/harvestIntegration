@@ -455,25 +455,14 @@ test_that("runs keep no recovery copies (spades.recoveryMode off)", {
   expect_identical(o$reproducible.shapefileRead, "terra::vect")
 })
 
-test_that("Biomass_yieldTables runs the project's pinned Biomass_core, not a download of its development head", {
-  ## the statement in global.R that sets it, evaluated on a stand-in of setupProject()'s output
-  exprs <- parse(testthat::test_path("..", "..", "global.R"), keep.source = FALSE)
-  hit <- Filter(function(e) any(grepl("moduleNameAndBranch", deparse(e), fixed = TRUE)), as.list(exprs))
-  expect_length(hit, 1L)
-  env <- new.env()
-  env$out <- list(params = list(Biomass_yieldTables = list(maxAge = 160L), Biomass_core = list(.useCache = "init")))
-  eval(hit[[1]], env)
-  p <- env$out$params$Biomass_yieldTables
-  expect_true("moduleNameAndBranch" %in% names(p))
-  expect_null(p$moduleNameAndBranch)
-  expect_identical(p$maxAge, 160L)
-  expect_identical(env$out$params$Biomass_core, list(.useCache = "init"))
-  ## without the module's parameters (not in the run) nothing is added
-  env$out <- list(params = list(Biomass_core = list()))
-  eval(hit[[1]], env)
-  expect_null(env$out$params$Biomass_yieldTables)
-  ## the module treats NULL as "use the simulation's own module path" (no getModule())
-  m <- testthat::test_path("..", "..", "modules", "Biomass_yieldTables", "R", "runBiomass_core.R")
-  skip_if_not(file.exists(m), "Biomass_yieldTables not checked out in modules/")
-  expect_true(any(grepl("if (!is.null(moduleNameAndBranch))", readLines(m, warn = FALSE), fixed = TRUE)))
+test_that("Biomass_yieldTables runs the run's own pinned Biomass_core, not its development head", {
+  for (fire in c("none", "scfm", "fireSense")) for (planner in c("simple", "ws3")) {
+    core <- grep("/Biomass_core@", globalModuleList(fire, planner), value = TRUE)
+    expect_length(core, 1L)
+    expect_match(core, "^PredictiveEcology/Biomass_core@[0-9a-f]{40}$")
+    p <- globalParams(fire, planner)
+    expect_identical(p$Biomass_yieldTables$moduleNameAndBranch, core, info = paste(fire, planner))
+  }
+  expect_match(grep("/Biomass_core@", globalModuleList("fireSense", "ws3"), value = TRUE),
+               "558c5eba5034c75966268600f180bfe916677759", fixed = TRUE)  # R/fire.R, fireSenseVegetationCommits
 })

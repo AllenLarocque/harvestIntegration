@@ -96,6 +96,14 @@ if (is.na(installedSP) || package_version(installedSP) < minSpaDESproject)
 ## .gitignore holds the generic entries; setupProject() would add run-specific folders to it
 options(SpaDES.project.gitignore = FALSE)
 
+## Biomass_core, pinned (fireSense: its modsForFireSense pin). Biomass_yieldTables runs the same commit
+## for its yield curves: its default (moduleNameAndBranch "PredictiveEcology/Biomass_core@development
+## (>= 1.3.9)") downloads that branch's head into its submodules/ folder whenever its init is not taken
+## from the cache, which is code that is not pinned. A NULL would make it use the simulation's module
+## paths, which fails with scfm (two module folders, R/runBiomass_core.R digests one Biomass_core in
+## each), so it gets the pinned reference instead.
+biomassCoreModule <- vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", .fire)
+
 out <- SpaDES.project::setupProject(
   name = "harvestIntegration",
   useGit = "sub",   # modules are git submodules of this repository, checked out at the pins below
@@ -151,7 +159,7 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
               , "AllenLarocque/harvestConstraints_BC@76fe3b50c3c9a7d8bd8d916ba7ab0a8d48616f0e"    # THLB and harvest-constraint zones and rules
-              , vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", .fire) # growth; fireSense: modsForFireSense
+              , biomassCoreModule                                                                  # growth; fireSense: modsForFireSense
               , "AllenLarocque/standInventory_LandR@c2ec3ca88b786921a2e8785b003a4718e9d37132"     # stand inventory, each year before the harvest
               , "AllenLarocque/disturbanceApply_LandR@f8c4c12f83d77f5d5b1761c3d6c5a1e790cdc883"   # apply: removes the planned biomass (and burned cohorts)
               , "AllenLarocque/regenerate_LandR@3784e134adb106e3ec1ff14dee6cc0906c295287"         # replant: regenPrescriptions (and post-fire regeneration)
@@ -183,7 +191,7 @@ out <- SpaDES.project::setupProject(
     Biomass_speciesParameters = list(.plots = "png", standAgesForFitting = c(0, 100),
                                      balanceGrowth = TRUE), # lets spruce, fir and pine grow side by side
     localEcozones = list(bcLevel = .bcLevel),
-    Biomass_yieldTables = list(maxAge = .thlbAge),
+    Biomass_yieldTables = list(maxAge = .thlbAge, moduleNameAndBranch = biomassCoreModule),
     harvestConstraints_BC = list(thlbAge = .thlbAge, thlbMethod = .thlbMethod,
                                  includeDeferrals = .includeDeferrals),
     ## stratum and curveID in the stand inventory (the module's default since 0.3.0 leaves them NA);
@@ -325,14 +333,6 @@ initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData
                "biomass_yieldTablesWS3", "biomass_ws3Harvest",
                "disturbanceApply_LandR", "regenerate_LandR", fireInitOrder)
 out$loadOrder <- union(intersect(initOrder, unlist(out$modules)), unlist(out$modules))
-
-## Biomass_yieldTables grows its yield-curve cohorts with Biomass_core. Its default
-## (moduleNameAndBranch "PredictiveEcology/Biomass_core@development (>= 1.3.9)") downloads that branch's
-## head from GitHub into its own submodules/ folder whenever its init is not taken from the cache: code
-## that is not pinned, and a network call. NULL makes it run the project's own Biomass_core, pinned
-## above (fireSense: modsForFireSense). Set on out$params after setupProject(), which could drop a NULL.
-if (!is.null(out$params$Biomass_yieldTables))
-  out$params$Biomass_yieldTables["moduleNameAndBranch"] <- list(NULL)
 
 if (isTRUE(doRun)) {
   ## Run manifest (R/checks.R): refuse a folder with an earlier run's yearly files (unless .overwrite),
