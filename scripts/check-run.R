@@ -65,8 +65,17 @@ if (notApplied) {
   burnCells <- vapply(burnFiles, function(f) { v <- terra::values(terra::rast(f), mat = FALSE)
                                                sum(!is.na(v) & v > 0) }, numeric(1))
   fireRowFiles <- tryCatch(disturbanceTableFiles(d, "appliedFire"), error = function(e) character(0))
+  burnYears <- as.integer(sub("^rstCurrentBurn_year([0-9]{4})\\.tif$", "\\1", basename(burnFiles)))
+  missingBurnYears <- setdiff(seq(as.integer(man$startYear), as.integer(man$endYear)), burnYears)
   cat("\n== Fire model ran, burns not applied (.fireApply = FALSE) ==\n")
-  cat("burn-map cells over all years:", sum(burnCells), "; applied fire files:", length(fireRowFiles), "\n")
+  cat("burn-map cells over all years:", sum(burnCells), "; applied fire files:", length(fireRowFiles),
+      "; years without a burn map:", length(missingBurnYears), "\n")
+  ## a valid control: a burn map every year, the fire model burned somewhere, nothing applied
+  notAppliedProblems <- c(
+    if (length(missingBurnYears)) paste0("no burn map for ", length(missingBurnYears), " year(s), first ",
+                                         min(missingBurnYears)),
+    if (!sum(burnCells)) "the burn maps have no burned cell (the fire model never burned)",
+    if (length(fireRowFiles)) paste0(length(fireRowFiles), " applied fire file(s) written"))
 }
 if (fire) {
   pgm <- terra::rast(file.path(d, sprintf("pixelGroupMap_year%d.tif", as.integer(man$endYear))))
@@ -109,3 +118,5 @@ if (notApplied) summ <- rbind(summ, data.table(
   check = c("fire model", "burns applied", "applied fire files (expected 0)", "burn-map cells, all years"),
   value = c(man$fire, "no (.fireApply = FALSE)", length(fireRowFiles), sum(burnCells))))
 print(summ)
+if (notApplied && length(notAppliedProblems))
+  stop("not a valid run without burn application: ", paste(notAppliedProblems, collapse = "; "), call. = FALSE)

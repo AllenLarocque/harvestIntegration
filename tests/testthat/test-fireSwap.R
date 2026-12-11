@@ -235,6 +235,18 @@ test_that(".fireApply: TRUE adds nothing; FALSE drops the framework fire events,
   expect_error(checkFireApply(NA, "scfm"), "TRUE or FALSE", fixed = TRUE)
   expect_error(checkFireApply("no", "scfm"), "TRUE or FALSE", fixed = TRUE)
   expect_identical(checkFireApply(TRUE, "none"), TRUE)
+  ## global.R passes .fireApply on to fireParams()
+  for (f in c("scfm", "fireSense")) {
+    on <- globalParams(f, "simple"); off <- globalParams(f, "simple", fireApply = FALSE)
+    expect_identical(on$disturbanceApply_LandR$fireApplyPriority, fireEventPriorities(f)$apply, info = f)
+    expect_null(off$disturbanceApply_LandR$fireApplyPriority)
+    expect_null(off$regenerate_LandR$postFireRegenPriority)
+    expect_null(off$standInventory_LandR$standReplacingTypes)
+  }
+  ## ... and records it in the run manifest
+  g <- paste(readLines(testthat::test_path("..", "..", "global.R")), collapse = "\n")
+  expect_match(g, "apply = .fireApply", fixed = TRUE)
+  expect_match(g, "\".fireApply\", \".rep\"", fixed = TRUE)
 })
 
 test_that(".fireApply = FALSE: the fire burns but the forest is untouched", {
