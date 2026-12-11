@@ -98,6 +98,7 @@ globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40",
                 .thlbMethod = "matchArea", .standInventory = TRUE, .includeDeferrals = FALSE,
                 .prescription = NA_character_, .harvestAreaTarget = NA_real_, .seed = 1L,
                 .climate = "projected", .fireMultiplier = 1, .fireSenseIgnitionClimate = character(0),
+                .fireApply = TRUE,
                 .volumeConversion = volumeConversion, .volumeConversionCompare = volumeConversionCompare,
                 startYear = 2025, ws3PeriodLength = 10L, siteQualityBins = c(0.33, 0.67)), env)
   findParams <- function(e) {

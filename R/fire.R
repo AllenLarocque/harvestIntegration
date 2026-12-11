@@ -159,9 +159,11 @@ firePackages <- function(fire) {
 ## The module parameters of the fire slot, to merge into global.R's (utils::modifyList()): the
 ## framework events at fireEventPriorities(), wildfire rows resetting years since disturbance,
 ## and the fire model's own settings. "none" adds nothing, so the run is as without the slot.
-fireParams <- function(fire, targetN = 2000, climate = "projected", seed = 1L, fireMultiplier = 1) {
+fireParams <- function(fire, targetN = 2000, climate = "projected", seed = 1L, fireMultiplier = 1,
+                       apply = TRUE) {
   checkClimate(climate, fire)
   checkFireMultiplier(fireMultiplier, fire)
+  checkFireApply(apply, fire)
   if (checkFire(fire) == "none") return(list())
   model <- switch(fire,
                   ## fire regime calibration sample size (scfm's default is 4000; 2000 as in the
@@ -174,7 +176,7 @@ fireParams <- function(fire, targetN = 2000, climate = "projected", seed = 1L, f
                     fireSense_dataPrepFit = list(doFit = FALSE),
                     fireSense_ignitionFit = list(doFit = FALSE),
                     fireSense_spreadFit = list(doFit = FALSE)))
-  c(fireFrameworkParams(fire), model, climateParams(climate, seed))
+  c(if (apply) fireFrameworkParams(fire), model, climateParams(climate, seed))
 }
 
 ## scfm's fire multiplier (`.fireMultiplier` in global.R): scfmDataPrep's `fireMultiplier`, which
@@ -187,6 +189,22 @@ checkFireMultiplier <- function(fireMultiplier, fire) {
   if (fireMultiplier != 1 && !identical(fire, "scfm"))
     stop('.fireMultiplier applies to .fire = "scfm" only (fireSense: see .climate)', call. = FALSE)
   fireMultiplier
+}
+
+## Whether burns change the forest (`.fireApply` in global.R). TRUE (default): the framework applies
+## each year's burned cells (disturbanceApply_LandR removes their cohorts and writes wildfire rows,
+## regenerate_LandR regenerates them, wildfire rows reset years since disturbance), as before.
+## FALSE: the fire model runs as with TRUE (same modules, versions, species table, climate and fire
+## calculations; its burn maps are still saved) but its burns are not applied, so nothing burns in the
+## forest: a run that isolates what a fire model's set-up does to the forest apart from fire itself
+## (e.g. fireSense's other vegetation pins and species table, against a "none" run). The fire models
+## never change cohorts themselves; only the framework events do. Not for .fire = "none".
+checkFireApply <- function(apply, fire) {
+  if (length(apply) != 1L || !is.logical(apply) || is.na(apply))
+    stop(".fireApply must be TRUE or FALSE, got ", deparse(apply), call. = FALSE)
+  if (!apply && identical(fire, "none"))
+    stop('.fireApply = FALSE applies to a fire model (.fire "scfm" or "fireSense"), not "none"', call. = FALSE)
+  apply
 }
 
 ## Climate of a fireSense run (`.climate` in global.R):

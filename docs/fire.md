@@ -96,6 +96,18 @@ canClimateData's `projectedType = "hindcast"` is not used for this: in this proj
 `fireSense_dataPrepFit` supplies `climateVariables`, and hindcast mode then resamples the projected
 stack, so the drawn years are projected ones (a test on 2025–2027 drew 2033, 2089 and 2076).
 
+## Running a fire model without applying its burns (`.fireApply`)
+
+`.fireApply = FALSE` (with `.fire` "scfm" or "fireSense") runs the fire model exactly as usual: the
+same modules, pins, package library, species table, climate and fire calculations, and its yearly
+burn maps (`rstCurrentBurn_year<y>.tif`) are saved. Only the framework's fire events are left out
+(disturbanceApply_LandR's `applyFire`, regenerate_LandR's `postFireRegen`, wildfire rows resetting
+years since disturbance), so no cohort is removed and nothing regenerates after fire. The fire models
+never change cohorts themselves. Compared with a `.fire = "none"` run of the same seed, it shows what a
+fire model's set-up does to the forest apart from fire itself (for fireSense: its other vegetation
+pins, LandR version and species table). The default, TRUE, adds nothing: runs are as before.
+`scripts/check-run.R` then reports the burn maps' cells and checks that no applied fire files exist.
+
 ## Event order within a year
 
 | Priority | Event |
