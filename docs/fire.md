@@ -186,7 +186,7 @@ ClimateNA tile 16 covers TSA 11. Its CanESM5 SSP2-4.5 yearly archive for the 202
 
 `fireSense_dataPrepFit`'s `.inputObjects` needs the national NBAC fire polygons (`https://cwfis.cfs.nrcan.gc.ca/downloads/nbac/NBAC_1972to2025_20260513_shp.zip`, 1,257,052,370 bytes), even with `doFit = FALSE`. NRCan's server ends every single-connection download of it at about 1,078.6 MB (curl error 18 over HTTP/1.1, 92 over HTTP/2), from any network; it accepts range requests. reproducible's single-stream download then failed on every attempt. AllenLarocque/reproducible 1aa5b6f (`dlGeneric()`) asks for the rest with a Range request and appends it, one connection at a time (option `reproducible.download.resumeTries`, default 5). The change was merged into PredictiveEcology/reproducible's development branch (PE #692, 2026-12-07). Since 2026-12-10 global.R pins PredictiveEcology/reproducible 1a2db64 (3.3.0.9000) for every setting: the fork pin for fireSense alone conflicted with forestInputs' floor (>= 3.2.1.9103), so each fireSense run reinstalled reproducible twice and changed the shared library. In a fireSense run the file downloads, is resumed once, and extracts.
 
-The first fireSense run in a library that already has another reproducible installs it, then carries on with the version already loaded: stop that run and start a fresh R session.
+The first run in a library that has another reproducible than the pin installs the pinned one, then carries on with the version already loaded: stop that run and start a fresh R session (with the fork pin this happened on every fireSense run; with the one pin, once per library).
 
 ### Module order
 
