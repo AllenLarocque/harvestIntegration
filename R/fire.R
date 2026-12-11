@@ -211,12 +211,19 @@ checkFireApply <- function(apply, fire) {
 ##   historical stack; its `yearSeed` (= .seed) fixes the sequence apart from the run's other random
 ##   numbers, so runs with the same .seed draw the same years. climateYearsUsed.csv in the output
 ##   folder records each year's climate year and source.
+## - "projected-endOfCentury": as "projected" to the projection's end (2100); each later year uses a
+##   projected year drawn from its last 30 years (`endOfCenturyClimateYears`, 2071-2100), seeded by
+##   .seed (climateYear's `keepAvailableYears`, AllenLarocque/climateYear#3), so runs with the same
+##   .seed draw the same years. "projected" instead draws later years at random from every available
+##   year, historical ones included, unseeded (climateYear's default).
 ## canClimateData's own `projectedType = "hindcast"` is not used: here fireSense_dataPrepFit supplies
 ## `climateVariables`, and hindcast then resamples the projected stack (future years), not observed ones.
-climateOptions <- c("projected", "historical")
+climateOptions <- c("projected", "historical", "projected-endOfCentury")
 ## the fit years: fireSenseUtils::defaultFireYears() of the pinned fireSenseUtils (1986-2024), all within
 ## the historical climate stack (1981-2024)
 historicalClimateYears <- 1986:2024
+## the projection's last 30 years, drawn from after its end in "projected-endOfCentury"
+endOfCenturyClimateYears <- 2071:2100
 
 checkClimate <- function(climate, fire) {
   if (length(climate) != 1L || is.na(climate) || !climate %in% climateOptions)
@@ -231,6 +238,9 @@ checkClimate <- function(climate, fire) {
 ## climateYear's parameters for `climate` (none for "projected")
 climateParams <- function(climate, seed = 1L) {
   if (climate == "projected") return(list())
+  if (climate == "projected-endOfCentury")
+    return(list(climateYear = list(samplingRange = endOfCenturyClimateYears, yearSeed = as.integer(seed),
+                                   keepAvailableYears = TRUE)))
   list(climateYear = list(samplingRange = historicalClimateYears, yearSeed = as.integer(seed)))
 }
 

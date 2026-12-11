@@ -224,6 +224,14 @@ test_that(".climate: 'projected' adds nothing; 'historical' samples observed fit
   expect_identical(checkClimate("projected", "scfm"), "projected")
 })
 
+test_that(".climate 'projected-endOfCentury': own projected years, then seeded draws from 2071-2100", {
+  e <- fireParams("fireSense", climate = "projected-endOfCentury", seed = 2L)
+  expect_identical(e[names(e) != "climateYear"], fireParams("fireSense"))
+  expect_identical(e$climateYear, list(samplingRange = 2071:2100, yearSeed = 2L, keepAvailableYears = TRUE))
+  expect_identical(checkClimate("projected-endOfCentury", "fireSense"), "projected-endOfCentury")
+  expect_error(checkClimate("projected-endOfCentury", "scfm"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
+})
+
 test_that(".fireApply: TRUE adds nothing; FALSE drops the framework fire events, keeps the fire model", {
   for (f in c("none", "scfm", "fireSense"))
     expect_identical(fireParams(f, apply = TRUE), fireParams(f), info = f)

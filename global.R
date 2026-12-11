@@ -63,7 +63,8 @@ checkFire(.fire)
 checkFireLibrary(.fire)  # fireSense: its own package library (R/fire.R)
 ## Climate of a fireSense run (R/fire.R, climateParams()): "projected" (default: each year its own year
 ## of canClimateData's projection, CNRM-ESM2-1 SSP3-7.0) or "historical" (each year an observed year
-## drawn from the fit years 1986-2024, seeded by .seed). fireSense only.
+## drawn from the fit years 1986-2024, seeded by .seed) or "projected-endOfCentury" (as "projected" to
+## 2100, then seeded draws from 2071-2100). fireSense only.
 if (!exists(".climate")) .climate <- "projected"
 checkClimate(.climate, .fire)
 ## scfm's fire multiplier (R/fire.R): scales the burn rate estimated from the fire history (1.5 = half
