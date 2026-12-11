@@ -192,6 +192,11 @@ test_that("only fireSense changes the vegetation and LandR pins, and it needs it
   ## reproducible is pinned once, in global.R, for every setting (no fire-specific version)
   for (fire in c("none", "scfm", "fireSense")) expect_false(any(grepl("reproducible", firePackages(fire))))
   expect_false(exists("fireSenseReproduciblePackage"))
+  ## ... and global.R names it exactly once, by a full commit
+  g <- readLines(testthat::test_path("..", "..", "global.R"))
+  pins <- regmatches(g, regexpr("PredictiveEcology/reproducible@[^\"]*", g))
+  expect_length(pins, 1L)
+  expect_match(pins, "^PredictiveEcology/reproducible@[0-9a-f]{40} \\(>= [0-9.]+\\)$")
   expect_error(checkFireLibrary("fireSense", userDataDir = ""), "its own package library")
   expect_silent(checkFireLibrary("fireSense", userDataDir = "/tmp/x"))
   ## fireSense's modules are pinned by commit

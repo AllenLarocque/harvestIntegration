@@ -29,8 +29,8 @@ stated otherwise:
 - **What we did.** AllenLarocque/reproducible#3 (1aa5b6f): when a single-stream download ends
   early and the server takes Range requests, `dlGeneric()` requests the rest from the last byte
   received and appends it (only a `206` starting at that byte), one connection at a time, up to
-  `reproducible.download.resumeTries` (default 5). fireSense runs install that commit
-  (`fireSenseReproduciblePackage`, harvestIntegration#21). Merged upstream as PE reproducible #692 (2026-12-07); since 2026-12-10 every setting pins PE reproducible 1a2db64 instead (the fork pin conflicted with forestInputs' version floor).
+  `reproducible.download.resumeTries` (default 5). Until 2026-12-10 fireSense runs
+  installed that commit (harvestIntegration#21). Merged upstream as PE reproducible #692 (2026-12-07); since 2026-12-10 every setting pins PE reproducible 1a2db64 instead (the fork pin conflicted with forestInputs' version floor).
 - **Upstream.** The same change, proposed to PredictiveEcology/reproducible (branch
   `AllenLarocque:upstream/resume-truncated-download`).
 
