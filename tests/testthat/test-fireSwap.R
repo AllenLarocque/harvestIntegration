@@ -342,6 +342,10 @@ test_that("global.R's module lists: none and scfm as before; fireSense data prep
   }
   expect_identical(fireDataPrepModules("none"), character())
   expect_identical(fireDataPrepModules("scfm"), character())
+  ## climateYear from Allen's fork (keepAvailableYears), the other fire modules from PredictiveEcology
+  m <- fireSenseModuleString(c("climateYear", "canClimateData", "fireSense_burn"))
+  expect_identical(m[1], paste0("AllenLarocque/climateYear@", climateModuleCommits[["climateYear"]]))
+  expect_true(all(startsWith(m[-1], "PredictiveEcology/")))
 })
 
 test_that("global.R's init order (loadOrder): none and scfm as before; fireSense data prep inits before Biomass_borealDataPrep", {

@@ -31,9 +31,16 @@ fireSenseModuleCommits <- c(
   fireSense_ignitionPredict = "dbc29a6375e29cbb962d4743b640b77157793a79",
   fireSense_spreadPredict   = "d4bc669fa527a654d7c9cfad942e49eb50d98320",
   fireSense_burn            = "b26bbc73a11c906b328594268e47660ede8a3cf2")
+## climateYear comes from Allen's fork: its experiment branch keep-available-years-firesense-climatedata
+## (never merged) adds `keepAvailableYears`, which "projected-endOfCentury" needs, to the
+## modsForFireSense code we ran before (c34260b), with climateData still on modsForFireSense as
+## canClimateData needs. Without `keepAvailableYears` it behaves as c34260b. The same change for
+## PredictiveEcology is AllenLarocque/climateYear#3.
 climateModuleCommits <- c(
   canClimateData = "2030c5261b962175b74660ecd690a6a96d69b7dc",
-  climateYear    = "c34260b9eeb87542d0dc8811def8253f102cbfc8")
+  climateYear    = "7f3f803afa5fa6f832af7b88ed913ea025911ab0")
+## The GitHub account each fire module comes from, when it is not PredictiveEcology
+fireModuleAccounts <- c(climateYear = "AllenLarocque")
 fireSenseUtilsPackage <- "PredictiveEcology/fireSenseUtils@023801d60ffb4bd9135810a5a9ee2bb2e5b93988 (>= 0.2.3.9182)"
 
 ## fireSense runs on the modsForFireSense branches of Biomass_borealDataPrep and Biomass_core (as the
@@ -121,7 +128,8 @@ fireSenseDataPrepModules <- c("canClimateData", "climateYear", "fireSense_ELFs",
 
 fireSenseModuleString <- function(modules) {
   commits <- c(climateModuleCommits, fireSenseModuleCommits)
-  paste0("PredictiveEcology/", modules, "@", commits[modules])
+  accounts <- ifelse(modules %in% names(fireModuleAccounts), fireModuleAccounts[modules], "PredictiveEcology")
+  paste0(accounts, "/", modules, "@", commits[modules])
 }
 
 ## The fire slot's modules listed ahead of Biomass_borealDataPrep in global.R: fireSense's
