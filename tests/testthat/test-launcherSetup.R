@@ -464,5 +464,5 @@ test_that("Biomass_yieldTables runs the run's own pinned Biomass_core, not its d
     expect_identical(p$Biomass_yieldTables$moduleNameAndBranch, core, info = paste(fire, planner))
   }
   expect_match(grep("/Biomass_core@", globalModuleList("fireSense", "ws3"), value = TRUE),
-               "558c5eba5034c75966268600f180bfe916677759", fixed = TRUE)  # R/fire.R, fireSenseVegetationCommits
+               "8280baf524a0d2716865877c3438229cade87e28", fixed = TRUE)  # R/fire.R, fireSenseVegetationCommits
 })
