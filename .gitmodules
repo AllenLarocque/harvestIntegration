@@ -48,7 +48,7 @@
 	url = https://github.com/PredictiveEcology/canClimateData
 [submodule "modules/climateYear"]
 	path = modules/climateYear
-	url = https://github.com/PredictiveEcology/climateYear
+	url = https://github.com/AllenLarocque/climateYear
 [submodule "modules/fireSense_ELFs"]
 	path = modules/fireSense_ELFs
 	url = https://github.com/PredictiveEcology/fireSense_ELFs

@@ -60,9 +60,11 @@ fireLandscape <- function() {
 ## A simulation of `fire` ("scfm" or "fireSense"): cells 2, 3 and 10 burn in year 1, nothing in
 ## year 2. The configuration is the project's (fireParams()); the two differ only in the module list
 ## and the priorities that follow the burn priority.
-fireSim <- function(fire, end = 2) {
+fireSim <- function(fire, end = 2, apply = TRUE) {
   producer <- fireProducer(fire)
-  params <- fireFrameworkParams(fire)[c("disturbanceApply_LandR", "regenerate_LandR")]
+  ## the framework parameters as fireParams() gives them (none with apply = FALSE)
+  params <- fireParams(fire, apply = apply)[c("disturbanceApply_LandR", "regenerate_LandR")]
+  params <- params[!vapply(params, is.null, logical(1))]
   params$disturbanceApply_LandR$checkMassBalance <- TRUE
   params[[producer]] <- list(burnYears = 1, burnCells = c(2L, 3L, 10L))
   params$.globals <- list(verbose = FALSE)
@@ -177,6 +179,16 @@ test_that("the scfm pin matches the modules/scfm gitlink", {
   expect_true(all(grepl(paste0("@", scfmCommit, "/modules/"), fireModules("scfm"))))
 })
 
+test_that("the climateYear pin matches the modules/climateYear gitlink and the .gitmodules URL", {
+  root <- normalizePath(testthat::test_path("..", ".."))
+  skip_if_not(file.exists(file.path(root, ".git")), "not a git checkout")
+  gitlink <- system2("git", c("-C", shQuote(root), "ls-files", "-s", "modules/climateYear"), stdout = TRUE)
+  expect_match(paste(gitlink, collapse = ""), climateModuleCommits[["climateYear"]], fixed = TRUE)
+  url <- system2("git", c("config", "-f", shQuote(file.path(root, ".gitmodules")),
+                          "submodule.modules/climateYear.url"), stdout = TRUE)
+  expect_identical(url, paste0("https://github.com/", fireModuleAccounts[["climateYear"]], "/climateYear"))
+})
+
 test_that("only fireSense changes the vegetation and LandR pins, and it needs its own library", {
   for (fire in c("none", "scfm")) {
     expect_identical(vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", fire),
@@ -189,10 +201,14 @@ test_that("only fireSense changes the vegetation and LandR pins, and it needs it
   expect_identical(vegetationModule("Biomass_core", "ea4d586", "fireSense"),
                    paste0("PredictiveEcology/Biomass_core@", fireSenseVegetationCommits[["Biomass_core"]]))
   expect_match(landrPackage("fireSense"), fireSenseLandRCommit, fixed = TRUE)
-  ## reproducible is pinned (resume of a cut-short download) for fireSense only
-  expect_false(any(grepl("reproducible", firePackages("scfm"))))
-  expect_true(fireSenseReproduciblePackage %in% firePackages("fireSense"))
-  expect_match(fireSenseReproduciblePackage, "^AllenLarocque/reproducible@[0-9a-f]{40} ")
+  ## reproducible is pinned once, in global.R, for every setting (no fire-specific version)
+  for (fire in c("none", "scfm", "fireSense")) expect_false(any(grepl("reproducible", firePackages(fire))))
+  expect_false(exists("fireSenseReproduciblePackage"))
+  ## ... and global.R names it exactly once, by a full commit
+  g <- readLines(testthat::test_path("..", "..", "global.R"))
+  pins <- regmatches(g, regexpr("PredictiveEcology/reproducible@[^\"]*", g))
+  expect_length(pins, 1L)
+  expect_match(pins, "^PredictiveEcology/reproducible@[0-9a-f]{40} \\(>= [0-9.]+\\)$")
   expect_error(checkFireLibrary("fireSense", userDataDir = ""), "its own package library")
   expect_silent(checkFireLibrary("fireSense", userDataDir = "/tmp/x"))
   ## fireSense's modules are pinned by commit
@@ -216,6 +232,58 @@ test_that(".climate: 'projected' adds nothing; 'historical' samples observed fit
   expect_error(checkClimate("historical", "scfm"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
   expect_error(fireParams("none", climate = "historical"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
   expect_identical(checkClimate("projected", "scfm"), "projected")
+})
+
+test_that(".climate 'projected-endOfCentury': own projected years, then seeded draws from 2071-2100", {
+  e <- fireParams("fireSense", climate = "projected-endOfCentury", seed = 2L)
+  expect_identical(e[names(e) != "climateYear"], fireParams("fireSense"))
+  expect_identical(e$climateYear, list(samplingRange = 2071:2100, yearSeed = 2L, keepAvailableYears = TRUE))
+  expect_identical(checkClimate("projected-endOfCentury", "fireSense"), "projected-endOfCentury")
+  expect_error(checkClimate("projected-endOfCentury", "scfm"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
+})
+
+test_that(".fireApply: TRUE adds nothing; FALSE drops the framework fire events, keeps the fire model", {
+  for (f in c("none", "scfm", "fireSense"))
+    expect_identical(fireParams(f, apply = TRUE), fireParams(f), info = f)
+  for (f in c("scfm", "fireSense")) {
+    on <- fireParams(f); off <- fireParams(f, apply = FALSE)
+    framework <- names(fireFrameworkParams(f))
+    expect_false(any(framework %in% names(off)), info = f)
+    expect_identical(off, on[setdiff(names(on), framework)], info = f)
+  }
+  expect_identical(fireParams("fireSense", climate = "historical", seed = 3L, apply = FALSE)$climateYear,
+                   fireParams("fireSense", climate = "historical", seed = 3L)$climateYear)
+  expect_error(checkFireApply(FALSE, "none"), "not \"none\"", fixed = TRUE)
+  expect_error(checkFireApply(NA, "scfm"), "TRUE or FALSE", fixed = TRUE)
+  expect_error(checkFireApply("no", "scfm"), "TRUE or FALSE", fixed = TRUE)
+  expect_identical(checkFireApply(TRUE, "none"), TRUE)
+  ## global.R passes .fireApply on to fireParams()
+  for (f in c("scfm", "fireSense")) {
+    on <- globalParams(f, "simple"); off <- globalParams(f, "simple", fireApply = FALSE)
+    expect_identical(on$disturbanceApply_LandR$fireApplyPriority, fireEventPriorities(f)$apply, info = f)
+    expect_null(off$disturbanceApply_LandR$fireApplyPriority)
+    expect_null(off$regenerate_LandR$postFireRegenPriority)
+    expect_null(off$standInventory_LandR$standReplacingTypes)
+  }
+  ## ... and records it in the run manifest
+  g <- paste(readLines(testthat::test_path("..", "..", "global.R")), collapse = "\n")
+  expect_match(g, "apply = .fireApply", fixed = TRUE)
+  expect_match(g, "\".fireApply\", \".rep\"", fixed = TRUE)
+})
+
+test_that(".fireApply = FALSE: the fire burns but the forest is untouched", {
+  for (fire in c("scfm", "fireSense")) {
+    set.seed(1)
+    sim <- SpaDES.core::spades(fireSim(fire, end = 1, apply = FALSE), debug = FALSE)
+    done <- SpaDES.core::completed(sim)
+    expect_true(any(done$moduleName == fireProducer(fire) & done$eventType == "burn"), info = fire)
+    expect_false(any(done$eventType %in% c("applyFire", "postFireRegen")), info = fire)
+    expect_true(sum(terra::values(sim$rstCurrentBurn, mat = FALSE) > 0, na.rm = TRUE) > 0, info = fire)
+    expect_false(file.exists(file.path(SpaDES.core::outputPath(sim), "disturbanceTable", "appliedFire_1.csv")))
+    before <- fireLandscape()
+    expect_identical(cellCohorts(sim$cohortData, sim$pixelGroupMap),
+                     cellCohorts(before$cohortData, before$pixelGroupMap), info = fire)
+  }
 })
 
 test_that(".fireMultiplier: 1 adds nothing; another value sets scfmDataPrep's fireMultiplier (scfm only)", {
@@ -284,6 +352,10 @@ test_that("global.R's module lists: none and scfm as before; fireSense data prep
   }
   expect_identical(fireDataPrepModules("none"), character())
   expect_identical(fireDataPrepModules("scfm"), character())
+  ## climateYear from Allen's fork (keepAvailableYears), the other fire modules from PredictiveEcology
+  m <- fireSenseModuleString(c("climateYear", "canClimateData", "fireSense_burn"))
+  expect_identical(m[1], paste0("AllenLarocque/climateYear@", climateModuleCommits[["climateYear"]]))
+  expect_true(all(startsWith(m[-1], "PredictiveEcology/")))
 })
 
 test_that("global.R's init order (loadOrder): none and scfm as before; fireSense data prep inits before Biomass_borealDataPrep", {
@@ -326,4 +398,28 @@ test_that("fireSense's species table merges the hybrid spruce; other settings ge
   unmerged <- function(...) list(sppEquiv = data.table(LandR = c("Pice_eng", "Pice_eng_gla")))
   expect_error(fireSenseSppEquiv("sa", "in", speciesInStudyArea = unmerged), "Pice_eng_gla")
   expect_error(fireSenseSppEquiv("sa", "in", speciesInStudyArea = function(...) list()), "no sppEquiv")
+})
+
+test_that("checkClimateYearCheckout(): fireSense stops unless climateYear is at its pin", {
+  skip_if(!nzchar(Sys.which("git")), "git not available")
+  root <- withr::local_tempdir()
+  dir.create(file.path(root, "a"))
+  repo <- file.path(root, "b", "climateYear")
+  dir.create(repo, recursive = TRUE)
+  git <- function(...) system2("git", c("-C", shQuote(repo), ...), stdout = TRUE, stderr = TRUE)
+  git("init", "-q")
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
+  head <- git("rev-parse", "HEAD")
+  paths <- file.path(root, c("a", "b"))
+  ## other fire settings: no check
+  expect_identical(checkClimateYearCheckout("none", paths, pin = "0"), NA_character_)
+  expect_identical(checkClimateYearCheckout("scfm", character(), pin = "0"), NA_character_)
+  ## found in the second module folder, at its pin
+  expect_identical(checkClimateYearCheckout("fireSense", paths, pin = head), head)
+  ## another commit, or no checkout: stops with the remedy
+  expect_error(checkClimateYearCheckout("fireSense", paths, pin = strrep("0", 40)),
+               "git submodule sync -- modules/climateYear")
+  expect_error(checkClimateYearCheckout("fireSense", file.path(root, "a"), pin = head), "unknown commit")
+  ## the default pin is the fork's
+  expect_identical(formals(checkClimateYearCheckout)$pin, quote(climateModuleCommits[["climateYear"]]))
 })

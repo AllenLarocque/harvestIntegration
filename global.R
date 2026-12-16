@@ -63,7 +63,8 @@ checkFire(.fire)
 checkFireLibrary(.fire)  # fireSense: its own package library (R/fire.R)
 ## Climate of a fireSense run (R/fire.R, climateParams()): "projected" (default: each year its own year
 ## of canClimateData's projection, CNRM-ESM2-1 SSP3-7.0) or "historical" (each year an observed year
-## drawn from the fit years 1986-2024, seeded by .seed). fireSense only.
+## drawn from the fit years 1986-2024, seeded by .seed) or "projected-endOfCentury" (as "projected" to
+## 2100, then seeded draws from 2071-2100). fireSense only.
 if (!exists(".climate")) .climate <- "projected"
 checkClimate(.climate, .fire)
 ## scfm's fire multiplier (R/fire.R): scales the burn rate estimated from the fire history (1.5 = half
@@ -74,6 +75,10 @@ checkFireMultiplier(.fireMultiplier, .fire)
 ## whose zone 9.1.1 ignition fit uses it. Empty (default): fireSense's own list, as before.
 if (!exists(".fireSenseIgnitionClimate")) .fireSenseIgnitionClimate <- character(0)
 checkFireSenseIgnitionClimate(.fireSenseIgnitionClimate, .fire)
+## Whether the fire model's burns change the forest (R/fire.R, checkFireApply()): TRUE (default), as
+## before; FALSE runs the fire model's set-up and calculations without applying its burns.
+if (!exists(".fireApply")) .fireApply <- TRUE
+checkFireApply(.fireApply, .fire)
 startYear <- 2025      # the first simulated year; also ws3's period 0
 ws3PeriodLength <- 10L # years per ws3 planning period, and between its plans (ws3 planner only)
 ## Site-quality bins (a cohort's maxANPP as a share of its species' largest: low / med / high), set once
@@ -96,6 +101,14 @@ if (is.na(installedSP) || package_version(installedSP) < minSpaDESproject)
 ## .gitignore holds the generic entries; setupProject() would add run-specific folders to it
 options(SpaDES.project.gitignore = FALSE)
 
+## Biomass_core, pinned (fireSense: its modsForFireSense pin). Biomass_yieldTables runs the same commit
+## for its yield curves: its default (moduleNameAndBranch "PredictiveEcology/Biomass_core@development
+## (>= 1.3.9)") downloads that branch's head into its submodules/ folder whenever its init is not taken
+## from the cache, which is code that is not pinned. A NULL would make it use the simulation's module
+## paths, which fails with scfm (two module folders, R/runBiomass_core.R digests one Biomass_core in
+## each), so it gets the pinned reference instead.
+biomassCoreModule <- vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", .fire)
+
 out <- SpaDES.project::setupProject(
   name = "harvestIntegration",
   useGit = "sub",   # modules are git submodules of this repository, checked out at the pins below
@@ -115,6 +128,7 @@ out <- SpaDES.project::setupProject(
   .climate = .climate,
   .fireMultiplier = .fireMultiplier,
   .fireSenseIgnitionClimate = .fireSenseIgnitionClimate,
+  .fireApply = .fireApply,
   .rep = .rep,
   .seed = .seed,
   .overwrite = .overwrite,
@@ -151,7 +165,7 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
               , "AllenLarocque/harvestConstraints_BC@76fe3b50c3c9a7d8bd8d916ba7ab0a8d48616f0e"    # THLB and harvest-constraint zones and rules
-              , vegetationModule("Biomass_core", "ea4d586466a9cd92b9904cf9ca7e477885b5ce26", .fire) # growth; fireSense: modsForFireSense
+              , biomassCoreModule                                                                  # growth; fireSense: modsForFireSense
               , "AllenLarocque/standInventory_LandR@c2ec3ca88b786921a2e8785b003a4718e9d37132"     # stand inventory, each year before the harvest
               , "AllenLarocque/disturbanceApply_LandR@f8c4c12f83d77f5d5b1761c3d6c5a1e790cdc883"   # apply: removes the planned biomass (and burned cohorts)
               , "AllenLarocque/regenerate_LandR@3784e134adb106e3ec1ff14dee6cc0906c295287"         # replant: regenPrescriptions (and post-fire regeneration)
@@ -166,6 +180,10 @@ out <- SpaDES.project::setupProject(
                , "AllenLarocque/disturbanceTable@1c7e598250e005df4d21762e9a79dccfc18b04e6" # the disturbance table the chain shares
                , "AllenLarocque/integrationSchemas@10e542c34c326820d4dd20d374f117730c82744a (>= 0.5.0)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9053)" # development, 2026-11-27
+               , "PredictiveEcology/reproducible@1a2db64f01a9cc44b93673a206de100b0123aff2 (>= 3.3.0.9000)" # development, 2026-12-10, for every setting:
+                                                                                         # it has the resume of a cut-short download (PE #692) that fireSense's
+                                                                                         # NBAC download needs, and meets every module's and package's floor
+                                                                                         # (forestInputs >= 3.2.1.9103), so no run installs another version
                , "PredictiveEcology/timberSupply@4659232d9ef63e1c8ef81885ab8a8be200686b21 (>= 0.0.0.9005)" # development, 2026-11-24; bcManagementUnit(), as harvestConstraints_BC needs
                , landrPackage(.fire)                                           # the SCANFI grid below (R/fire.R)
                , "terra", "sf", "data.table"
@@ -183,7 +201,7 @@ out <- SpaDES.project::setupProject(
     Biomass_speciesParameters = list(.plots = "png", standAgesForFitting = c(0, 100),
                                      balanceGrowth = TRUE), # lets spruce, fir and pine grow side by side
     localEcozones = list(bcLevel = .bcLevel),
-    Biomass_yieldTables = list(maxAge = .thlbAge),
+    Biomass_yieldTables = list(maxAge = .thlbAge, moduleNameAndBranch = biomassCoreModule),
     harvestConstraints_BC = list(thlbAge = .thlbAge, thlbMethod = .thlbMethod,
                                  includeDeferrals = .includeDeferrals),
     ## stratum and curveID in the stand inventory (the module's default since 0.3.0 leaves them NA);
@@ -233,7 +251,7 @@ out <- SpaDES.project::setupProject(
                               ## plan's allocation, so runs with the same .seed place the same cells
                               pythonSeed = as.integer(.seed)),
     disturbanceApply_LandR = list(checkMassBalance = TRUE)    # massBalance_<year>.csv next to planned/applied
-  ) |> utils::modifyList(fireParams(.fire, climate = .climate, seed = .seed, fireMultiplier = .fireMultiplier)),  # the fire slot's parameters (R/fire.R); none for "none"
+  ) |> utils::modifyList(fireParams(.fire, climate = .climate, seed = .seed, fireMultiplier = .fireMultiplier, apply = .fireApply)),  # the fire slot's parameters (R/fire.R); none for "none"
   ## objects; each may use the ones above it. The area, in longitude/latitude: the management unit from
   ## the BC Data Catalogue, downloaded once through prepInputs() (R/studyArea.R)
   .area = bcManagementUnitArea(.unit, destinationPath = paths$inputPath),
@@ -282,6 +300,10 @@ out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules
 ## .yieldSource "femic": the unit must be one yieldCurves_FEMIC has curves for (its data/femicUnits.csv,
 ## in the module folder setupProject() has checked out; the module path can hold several folders)
 checkYieldSource(.yieldSource, out$.planner, out$.unit, modulePath = out$paths$modulePath)
+
+## fireSense: climateYear must be checked out at its pin, Allen's fork (R/fire.R); an older checkout
+## would ignore the "projected-endOfCentury" parameters
+checkClimateYearCheckout(.fire, out$paths$modulePath)
 
 ## the integrationSchemas the pin above installs; a module pinning an older commit can downgrade it
 checkPackageVersion("integrationSchemas", integrationSchemasVersion)  # R/launcherSetup.R
@@ -334,7 +356,7 @@ if (isTRUE(doRun)) {
   prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
                     ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".harvestAreaTarget",
-                    ".fire", ".climate", ".fireMultiplier", ".fireSenseIgnitionClimate", ".rep", ".seed")
+                    ".fire", ".climate", ".fireMultiplier", ".fireSenseIgnitionClimate", ".fireApply", ".rep", ".seed")
   runSettings <- stats::setNames(out[settingNames], sub("^\\.", "", settingNames))
   ## the manifest holds one value per setting: the extra ignition variables as one string ("" = none)
   runSettings$fireSenseIgnitionClimate <- ignitionClimateManifestValue(runSettings$fireSenseIgnitionClimate)

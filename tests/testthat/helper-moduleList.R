@@ -1,3 +1,11 @@
+## Evaluates in `env` global.R's top-level assignments to the names given (values setupProject()'s
+## arguments refer to, such as biomassCoreModule)
+evalGlobalAssignments <- function(env, names, root = testthat::test_path("..", "..")) {
+  for (e in parse(file.path(root, "global.R"), keep.source = FALSE))
+    if (is.call(e) && identical(deparse(e[[1]]), "<-") && deparse(e[[2]]) %in% names) eval(e, env)
+  invisible(env)
+}
+
 ## The `modules` argument of global.R's setupProject() call, evaluated for a `.fire`, `.planner` and
 ## `.yieldSource` without running setupProject() (R/launcherSetup.R and R/fire.R give the functions it
 ## calls).
@@ -9,6 +17,7 @@ globalModuleList <- function(fire, planner, yieldSource = "landr") {
   env$.fire <- fire
   env$.planner <- planner
   env$.yieldSource <- yieldSource
+  evalGlobalAssignments(env, "biomassCoreModule", root)
   findModules <- function(e) {
     if (!is.call(e)) return(NULL)
     if (!is.null(names(e)) && "modules" %in% names(e) &&
@@ -88,7 +97,8 @@ globalSetupOptions <- function() {
 ## defaults) without running setupProject(), and kept to the run's modules as global.R keeps them
 ## after setupProject()
 globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40",
-                         volumeConversion = "boudewynSplit", volumeConversionCompare = character(0)) {
+                         volumeConversion = "boudewynSplit", volumeConversionCompare = character(0),
+                         fireApply = TRUE) {
   root <- testthat::test_path("..", "..")
   env <- new.env(parent = globalenv())
   sys.source(file.path(root, "R", "launcherSetup.R"), envir = env)
@@ -98,8 +108,10 @@ globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40",
                 .thlbMethod = "matchArea", .standInventory = TRUE, .includeDeferrals = FALSE,
                 .prescription = NA_character_, .harvestAreaTarget = NA_real_, .seed = 1L,
                 .climate = "projected", .fireMultiplier = 1, .fireSenseIgnitionClimate = character(0),
+                .fireApply = fireApply,
                 .volumeConversion = volumeConversion, .volumeConversionCompare = volumeConversionCompare,
                 startYear = 2025, ws3PeriodLength = 10L, siteQualityBins = c(0.33, 0.67)), env)
+  evalGlobalAssignments(env, "biomassCoreModule", root)
   findParams <- function(e) {
     if (!is.call(e)) return(NULL)
     if (!is.null(names(e)) && "params" %in% names(e) &&
