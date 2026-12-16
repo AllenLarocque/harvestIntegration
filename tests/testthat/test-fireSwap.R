@@ -209,6 +209,11 @@ test_that("only fireSense changes the vegetation and LandR pins, and it needs it
   pins <- regmatches(g, regexpr("PredictiveEcology/reproducible@[^\"]*", g))
   expect_length(pins, 1L)
   expect_match(pins, "^PredictiveEcology/reproducible@[0-9a-f]{40} \\(>= [0-9.]+\\)$")
+  ## fireSenseUtils' pin has a floor no module's floor exceeds, else a fresh library gets the development head
+  floorOf <- function(x) package_version(sub(".*\\(>= ([0-9.]+)\\).*", "\\1", x))
+  mods <- list.files(testthat::test_path("..", "..", "modules"), "^(fireSense_.*|canClimateData)[.]R$", recursive = TRUE, full.names = TRUE)
+  floors <- unlist(lapply(mods, function(f) regmatches(x <- readLines(f), regexpr("fireSenseUtils@development \\(>= [0-9.]+\\)", x))))
+  for (f in floors) expect_true(floorOf(fireSenseUtilsPackage) >= floorOf(f), info = f)
   expect_error(checkFireLibrary("fireSense", userDataDir = ""), "its own package library")
   expect_silent(checkFireLibrary("fireSense", userDataDir = "/tmp/x"))
   ## fireSense's modules are pinned by commit

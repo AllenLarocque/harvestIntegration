@@ -41,7 +41,9 @@ climateModuleCommits <- c(
   climateYear    = "7f3f803afa5fa6f832af7b88ed913ea025911ab0")
 ## The GitHub account each fire module comes from, when it is not PredictiveEcology
 fireModuleAccounts <- c(climateYear = "AllenLarocque")
-fireSenseUtilsPackage <- "PredictiveEcology/fireSenseUtils@023801d60ffb4bd9135810a5a9ee2bb2e5b93988 (>= 0.2.3.9182)"
+## The floor is the pin's own version: below the modules' floors (up to 0.2.3.9199) a fresh library got the
+## development head instead, which has dropped functions these modules call (readSpreadFitLedger())
+fireSenseUtilsPackage <- "PredictiveEcology/fireSenseUtils@023801d60ffb4bd9135810a5a9ee2bb2e5b93988 (>= 0.2.3.9201)"
 
 ## fireSense runs on the modsForFireSense branches of Biomass_borealDataPrep and Biomass_core (as the
 ## fireSense team runs it; fireSense_dataPrepFit's nested vegetation builds fail with the development
