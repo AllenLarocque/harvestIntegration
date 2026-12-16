@@ -179,7 +179,7 @@ out <- SpaDES.project::setupProject(
   packages = c(firePackages(.fire)                                                       # R/fire.R
                , "AllenLarocque/disturbanceTable@1c7e598250e005df4d21762e9a79dccfc18b04e6" # the disturbance table the chain shares
                , "AllenLarocque/integrationSchemas@10e542c34c326820d4dd20d374f117730c82744a (>= 0.5.0)" # inventory, THLB, constraints schemas
-               , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9053)" # development, 2026-11-27
+               , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9082)" # development, 2026-11-27
                , "PredictiveEcology/reproducible@5f9a985e6006b0adc095599dab9d9770fac441c2 (>= 3.3.0.9003)" # development, 2026-12-16, for every setting:
                                                                                          # it has the resume of a cut-short download (PE #692) that fireSense's
                                                                                          # NBAC download needs, and meets forestInputs' floor (>= 3.3.0.9001)

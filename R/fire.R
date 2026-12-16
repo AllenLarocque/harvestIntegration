@@ -16,42 +16,39 @@ scfmCommit <- "d0fb5e84c14d65d4846dc56b6b2d7bf7859e8953"  # AllenLarocque/scfm t
 scfmutilsPackage <- "AllenLarocque/scfmutils@2ba92c482e4e4e4742c31d47583505414d33ea8c (>= 2.0.9.9012)"  # tag v2.0.9.9012
 
 ## fireSense, predict only: the fireSense child modules pinned by commit (PredictiveEcology
-## development heads of 2026-12-02, the code of the fit ledgers of 2026-11-23 to 2026-12-01). The fit
-## modules are included because they read the ledger's fits when doFit = FALSE (they fit nothing);
-## fireSense_ignitionPredict and fireSense_burn take their outputs. Climate from canClimateData and
-## climateYear (modsForFireSense, as in the fireSense team's runs). docs/fire.md.
+## development heads of 2026-12-16, as FireSenseTesting runs them; the "Baseline" fits of 2026-12-10, which
+## "latest" reads since 2026-12-14, need them). The fit modules are included because they read the
+## ledger's fits when doFit = FALSE (they fit nothing); fireSense_ignitionPredict and fireSense_burn take
+## their outputs. Climate from canClimateData and climateYear, on climateData 3 (ClimateNA v7.70, 1
+## arcmin). docs/fire.md.
 fireSenseModuleCommits <- c(
-  fireSense_ELFs            = "58fdbddc4a16e06170fb2b2eff38c1ea8d8e39c1",
-  ## 2026-12-01 (#122): later commits need LandR development >= 1.2.0.9069, which the modsForFireSense
-  ## LandR (1.2.0.9068) that Biomass_borealDataPrep needs is not
-  fireSense_dataPrepFit     = "4fb3a3ef76e31ea9145c39e713a6f9f2f0f3c80e",
-  fireSense_ignitionFit     = "2788c4b83d8f4aee8dfc658c4eb05cb8356da6be",
+  fireSense_ELFs            = "6917c4cc5fc95dad1a3df74ecc07347c4ac7ba21",
+  fireSense_dataPrepFit     = "512199c1dd2fb6b4facc5eab0eaee01c61675ac6",
+  fireSense_ignitionFit     = "95afcd57102213bf4d22fd10d0c23acedf550253",
   fireSense_spreadFit       = "c8a33c0c04b2b3758cef60d6a198049d6c7cf0e5",
-  fireSense_dataPrepPredict = "3e4812af23095fa7740a822e750c244304fd1ac5",
+  fireSense_dataPrepPredict = "a8adec193923496fe90fc27c04c27492a8ec3fc6",
   fireSense_ignitionPredict = "dbc29a6375e29cbb962d4743b640b77157793a79",
   fireSense_spreadPredict   = "d4bc669fa527a654d7c9cfad942e49eb50d98320",
-  fireSense_burn            = "b26bbc73a11c906b328594268e47660ede8a3cf2")
-## climateYear comes from Allen's fork: its experiment branch keep-available-years-firesense-climatedata
-## (never merged) adds `keepAvailableYears`, which "projected-endOfCentury" needs, to the
-## modsForFireSense code we ran before (c34260b), with climateData still on modsForFireSense as
-## canClimateData needs. Without `keepAvailableYears` it behaves as c34260b. The same change for
-## PredictiveEcology is AllenLarocque/climateYear#3.
+  fireSense_burn            = "44d11d9bf4196bdd888f5d8260d9defa52764e19")
+## climateYear comes from Allen's fork (its allen-dev), which adds `keepAvailableYears`, which
+## "projected-endOfCentury" needs; without it the module behaves as PredictiveEcology's.
 climateModuleCommits <- c(
-  canClimateData = "2030c5261b962175b74660ecd690a6a96d69b7dc",
-  climateYear    = "7f3f803afa5fa6f832af7b88ed913ea025911ab0")
+  canClimateData = "71a50a1fc790fbb16ac71a4fe2ddf1584706a3e7",
+  climateYear    = "9f6e6b6799e095bc5c77545321ff42d9f78919b9")
 ## The GitHub account each fire module comes from, when it is not PredictiveEcology
 fireModuleAccounts <- c(climateYear = "AllenLarocque")
-## The floor is the pin's own version: below the modules' floors (up to 0.2.3.9199) a fresh library got the
-## development head instead, which has dropped functions these modules call (readSpreadFitLedger())
-fireSenseUtilsPackage <- "PredictiveEcology/fireSenseUtils@023801d60ffb4bd9135810a5a9ee2bb2e5b93988 (>= 0.2.3.9201)"
+## Pins carry their own version as the floor: below the modules' floors a fresh library can get the
+## development head instead of the pin
+fireSenseUtilsPackage <- "PredictiveEcology/fireSenseUtils@03f8c342a7eaeb9f5a681193bc0620adc546fc10 (>= 0.2.3.9206)"
+climateDataPackage <- "PredictiveEcology/climateData@63f771670e1b7d8d5625ab9ff44bc4bc85e21e2d (>= 3.0.0.9000)"
 
 ## fireSense runs on the modsForFireSense branches of Biomass_borealDataPrep and Biomass_core (as the
 ## fireSense team runs it; fireSense_dataPrepFit's nested vegetation builds fail with the development
-## pins). Pinned at those branches' heads of 2026-12-02. Only for .fire = "fireSense": the other
+## pins). Pinned at those branches' heads of 2026-12-16. Only for .fire = "fireSense": the other
 ## settings keep the project's pins, so their results are unchanged.
 fireSenseVegetationCommits <- c(
-  Biomass_borealDataPrep = "6cec66d83249d67b3ad9b3909cbaf7bdc7ac6d30",
-  Biomass_core           = "558c5eba5034c75966268600f180bfe916677759")
+  Biomass_borealDataPrep = "b21a4653aa2ae9ac9202ef56f885e5f70504f9e3",
+  Biomass_core           = "8280baf524a0d2716865877c3438229cade87e28")
 
 ## The pinned module string of a vegetation module: `defaultCommit` (the project's pin), or for fireSense
 ## its fireSenseVegetationCommits entry
@@ -61,14 +58,12 @@ vegetationModule <- function(module, defaultCommit, fire) {
   paste0("PredictiveEcology/", module, "@", sha)
 }
 
-## LandR, pinned by commit: a development commit (1.2.0.9066, 2026-11-27); for fireSense its
-## modsForFireSense branch, which the modsForFireSense Biomass_borealDataPrep needs
-## (makeAndCleanInitialCohortData(rasterToMatch)). That branch (1.2.0.9068) is behind development
-## (1.2.0.9069), so a version floor alone would keep development.
+## LandR, pinned by commit: a development commit (1.2.0.9066, 2026-11-27); for fireSense the head of its
+## modsForFireSense branch of 2026-12-16 (1.2.0.9074), which its Biomass_borealDataPrep needs
 landrCommit <- "af782cb9c13be7918c8d2822cef318ffd201d660"
-fireSenseLandRCommit <- "ff8b146e949d1087cc7949a3fb5732a11263c16e"
+fireSenseLandRCommit <- "93bcbc0cda066956f962cadac897320a89a0d1dd"
 landrPackage <- function(fire) {
-  if (identical(fire, "fireSense")) paste0("PredictiveEcology/LandR@", fireSenseLandRCommit, " (>= 1.2.0.9067)")
+  if (identical(fire, "fireSense")) paste0("PredictiveEcology/LandR@", fireSenseLandRCommit, " (>= 1.2.0.9074)")
   else paste0("PredictiveEcology/LandR@", landrCommit, " (>= 1.2.0.9064)")
 }
 
@@ -158,7 +153,7 @@ fireModules <- function(fire) {
 ## The packages the fire slot adds to the project library
 firePackages <- function(fire) {
   switch(checkFire(fire), none = character(), scfm = scfmutilsPackage,
-         fireSense = c(fireSenseUtilsPackage, "googledrive"))
+         fireSense = c(fireSenseUtilsPackage, climateDataPackage, "googledrive"))
 }
 
 ## The module parameters of the fire slot, to merge into global.R's (utils::modifyList()): the
