@@ -79,7 +79,7 @@ fireOptions <- c("none", "scfm", "fireSense")
 checkFireLibrary <- function(fire, userDataDir = Sys.getenv("R_USER_DATA_DIR")) {
   if (identical(fire, "fireSense") && !nzchar(userDataDir))
     stop('.fire = "fireSense" needs its own package library: start R with R_USER_DATA_DIR set to ',
-         'another folder (e.g. R_USER_DATA_DIR=~/.local/share/R-fireSense Rscript global.R); ',
+         'another folder (e.g. R_USER_DATA_DIR=~/.local/share/R/fireSense Rscript global.R); ',
          'see docs/fire.md', call. = FALSE)
   invisible(fire)
 }
