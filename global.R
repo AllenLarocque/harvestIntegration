@@ -186,6 +186,9 @@ out <- SpaDES.project::setupProject(
                , "PredictiveEcology/forestInputs@291608777ce27d7b45442a0d606c5533d6bbfdcf (>= 0.0.1.9006)" # development, 2026-12-14. Not used by the pinned LandR, but the
                                                                                          # modules ask for LandR@development, whose head needs it, so Require
                                                                                          # installs it: pinned, so that it does not move reproducible
+               , "ianmseddy/PSPclean@584a3bb8168fd19b91d9439fe4e5ef304e18cfc3 (>= 1.0.0.9009)" # development, 2026-11-26: the sample plots behind the growth curves.
+                                                                                         # Biomass_speciesParameters asks for the development head, which since
+                                                                                         # 2026-12-08 (1.0.0.9011) reads other BC plots, from www.for.gov.bc.ca
                , "PredictiveEcology/timberSupply@4659232d9ef63e1c8ef81885ab8a8be200686b21 (>= 0.0.0.9005)" # development, 2026-11-24; bcManagementUnit(), as harvestConstraints_BC needs
                , landrPackage(.fire)                                           # the SCANFI grid below (R/fire.R)
                , "terra", "sf", "data.table"
