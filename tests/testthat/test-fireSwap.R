@@ -352,7 +352,7 @@ test_that(".fireSenseFits: 'latest' is as before; a set's name gives its two fil
   expect_error(check("Baseline_20261210", rows), "no fits could be read from fireSenseParams_")
   ## before anything of an earlier run is deleted
   g <- readLines(testthat::test_path("..", "..", "global.R"))
-  expect_lt(grep("checkFireSenseFitFiles(", g, fixed = TRUE), grep("prepareRunFolder(", g, fixed = TRUE)[1])
+  expect_lt(grep("checkFireSenseFitFiles(", g, fixed = TRUE), grep("prepareRunFolder(out$paths", g, fixed = TRUE))
 })
 
 test_that("the run manifest takes every .fireSenseIgnitionClimate value", {
