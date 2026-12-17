@@ -180,10 +180,15 @@ out <- SpaDES.project::setupProject(
                , "AllenLarocque/disturbanceTable@1c7e598250e005df4d21762e9a79dccfc18b04e6" # the disturbance table the chain shares
                , "AllenLarocque/integrationSchemas@10e542c34c326820d4dd20d374f117730c82744a (>= 0.5.0)" # inventory, THLB, constraints schemas
                , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9053)" # development, 2026-11-27
-               , "PredictiveEcology/reproducible@1a2db64f01a9cc44b93673a206de100b0123aff2 (>= 3.3.0.9000)" # development, 2026-12-10, for every setting:
+               , "PredictiveEcology/reproducible@5f9a985e6006b0adc095599dab9d9770fac441c2 (>= 3.3.0.9003)" # development, 2026-12-16, for every setting:
                                                                                          # it has the resume of a cut-short download (PE #692) that fireSense's
-                                                                                         # NBAC download needs, and meets every module's and package's floor
-                                                                                         # (forestInputs >= 3.2.1.9103), so no run installs another version
+                                                                                         # NBAC download needs, and meets forestInputs' floor (>= 3.3.0.9001)
+               , "PredictiveEcology/forestInputs@291608777ce27d7b45442a0d606c5533d6bbfdcf (>= 0.0.1.9006)" # development, 2026-12-14. Not used by the pinned LandR, but the
+                                                                                         # modules ask for LandR@development, whose head needs it, so Require
+                                                                                         # installs it: pinned, so that it does not move reproducible
+               , "ianmseddy/PSPclean@584a3bb8168fd19b91d9439fe4e5ef304e18cfc3 (>= 1.0.0.9009)" # development, 2026-11-26: the sample plots behind the growth curves.
+                                                                                         # Biomass_speciesParameters asks for the development head, which since
+                                                                                         # 2026-12-08 (1.0.0.9011) reads other BC plots, from www.for.gov.bc.ca
                , "PredictiveEcology/timberSupply@4659232d9ef63e1c8ef81885ab8a8be200686b21 (>= 0.0.0.9005)" # development, 2026-11-24; bcManagementUnit(), as harvestConstraints_BC needs
                , landrPackage(.fire)                                           # the SCANFI grid below (R/fire.R)
                , "terra", "sf", "data.table"
