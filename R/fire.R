@@ -185,8 +185,8 @@ fireParams <- function(fire, targetN = 2000, climate = "projected", seed = 1L, f
 ## - "latest" (default): for each zone its newest usable fit, whichever file holds it. One run can mix
 ##   files (TSA 40 on 2026-12-16: zone 4.3 from the November file, the other zones from Baseline_20261210),
 ##   and the choice changes when new fits are published.
-## - the name of a set, e.g. "Baseline_20261210": that set's two files only. Every zone that touches the
-##   unit must have a fit in both, or fireSense_dataPrepFit stops. The fireSense team still adds zones to a
+## - the name of a set fitted on 1986-2025, e.g. "Baseline_20261210": that set's two files only. Every zone
+##   that touches the unit must have a fit in both, or fireSense_ELFs stops in its init. The fireSense team still adds zones to a
 ##   set after it is first published, so the name fixes the set, not the bytes.
 fireSenseFitFiles <- function(fits) {
   if (identical(fits, "latest")) return(c(spreadFitFilename = "latest", ignitionFitFilename = "latest"))
@@ -204,20 +204,22 @@ checkFireSenseFits <- function(fits, fire = "fireSense") {
   invisible(fits)
 }
 
-## Stops when a named set's files do not exist: fireSenseUtils::readFitLedger() would read the latest fits
-## instead, with only a message. A file already in the input folder is accepted (offline runs). `listFiles`
-## gives the file names in a ledger folder.
-checkFireSenseFitFiles <- function(fits, inputPath, listFiles = function(folder)
-                                     reproducible::CacheGeoLs(folder, destinationPath = inputPath)$name,
-                                   folders = c(spreadFitFilename = fireSenseUtils::spreadFitLedgerProductionFolder,
-                                               ignitionFitFilename = fireSenseUtils::ignitionFitLedgerProductionFolder)) {
+## Reads a named set's two ledger files (into the input folder, so the modules find them there) and stops if
+## either has no rows: fireSenseUtils::readFitLedger() would then read the latest fits instead, with only a
+## message. Offline, a copy already in the input folder is read. Before the run folder is prepared, so a
+## mistyped name does not delete an earlier run's results. `readLedger` returns a ledger file's rows.
+checkFireSenseFitFiles <- function(fits, inputPath, readLedger = function(file, folder)
+                                     reproducible::CacheGeoRead(reproducible::CacheGeoLedger(
+                                       file, remote = folder, destinationPath = inputPath, key = "polygonID"),
+                                       area = NULL),
+                                   folders = c(spreadFitFilename = fireSenseUtils::spreadFitLedgerFolder(),
+                                               ignitionFitFilename = fireSenseUtils::ignitionFitLedgerFolder())) {
   if (identical(fits, "latest")) return(invisible(fits))
   files <- fireSenseFitFiles(fits)
-  for (f in names(files)) {
-    if (file.exists(file.path(inputPath, files[[f]]))) next
-    if (!files[[f]] %in% listFiles(folders[[f]]))
-      stop('.fireSenseFits = "', fits, '": there is no file ', files[[f]], " in ", folders[[f]], call. = FALSE)
-  }
+  for (f in names(files))
+    if (!NROW(readLedger(files[[f]], folders[[f]])))
+      stop('.fireSenseFits = "', fits, '": no fits could be read from ', files[[f]], " (", folders[[f]],
+           " or the input folder)", call. = FALSE)
   invisible(fits)
 }
 
@@ -266,9 +268,10 @@ checkFireApply <- function(apply, fire) {
 ## canClimateData's own `projectedType = "hindcast"` is not used: here fireSense_dataPrepFit supplies
 ## `climateVariables`, and hindcast then resamples the projected stack (future years), not observed ones.
 climateOptions <- c("projected", "historical", "projected-endOfCentury")
-## the fit years: fireSenseUtils::defaultFireYears() of the pinned fireSenseUtils (1986-2025), all within
-## the historical climate stack of climateData 3 (to 2025)
-historicalClimateYears <- 1986:2025
+## the fit years: fireSenseUtils::defaultFireYears() of the pinned fireSenseUtils (1986-2025)
+## without 2025: climateYear gives a simulation year inside `samplingRange` its own observed year, so with
+## 2025 in it every replicate's first year would have the same climate
+historicalClimateYears <- 1986:2024
 ## the projection's last 30 years, drawn from after its end in "projected-endOfCentury"
 endOfCenturyClimateYears <- 2071:2100
 
@@ -333,7 +336,6 @@ fireFrameworkParams <- function(fire) {
 fireSetup <- function(out) {
   if (identical(out$.fire, "fireSense")) {
     googledrive::drive_deauth()
-    checkFireSenseFitFiles(out$.fireSenseFits, out$paths$inputPath)
     ## LandR assertions off, as the fireSense team runs fireSense: with them on,
     ## fireSense_dataPrepFit's nested vegetation build stops in LandR::assert2 (code 235) because
     ## fireSense's land-cover map has codes outside Biomass_borealDataPrep's list, so its class-240

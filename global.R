@@ -63,7 +63,7 @@ checkFire(.fire)
 checkFireLibrary(.fire)  # fireSense: its own package library (R/fire.R)
 ## Climate of a fireSense run (R/fire.R, climateParams()): "projected" (default: each year its own year
 ## of canClimateData's projection, CNRM-ESM2-1 SSP3-7.0) or "historical" (each year an observed year
-## drawn from the fit years 1986-2025, seeded by .seed) or "projected-endOfCentury" (as "projected" to
+## drawn from the years 1986-2024, seeded by .seed) or "projected-endOfCentury" (as "projected" to
 ## 2100, then seeded draws from 2071-2100). fireSense only.
 if (!exists(".climate")) .climate <- "projected"
 checkClimate(.climate, .fire)
@@ -363,6 +363,11 @@ if (isTRUE(doRun)) {
   ## record the run as "running", and as "completed" once it has finished; the checks read only
   ## completed runs, so years of two runs are never mixed.
   ## (the settings as setupProject() resolved them, defaults included, are the dot elements of `out`)
+  ## (first, for a fireSense run on a named set of fits: its files must be readable, R/fire.R)
+  if (identical(out$.fire, "fireSense")) {
+    googledrive::drive_deauth()  # the ledgers are public: no sign-in
+    checkFireSenseFitFiles(out$.fireSenseFits, out$paths$inputPath)
+  }
   prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
                     ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".harvestAreaTarget",

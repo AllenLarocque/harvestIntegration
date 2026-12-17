@@ -85,9 +85,9 @@ and its source for every year).
 
 | `.climate` | Each simulation year's climate | Parameters added |
 |---|---|---|
-| `"projected"` (default) | its own year of the projection (2025 uses 2025). The projection ends in 2100: later years are drawn at random from all available years (climateYear's default) | none: runs are as before |
+| `"projected"` (default) | its own year: observed while the historical stack has it (2025), then the projection. The projection ends in 2100: later years are drawn at random from all available years (climateYear's default) | none |
 | `"projected-endOfCentury"` | as `"projected"` to 2100; each later year a projected year drawn from 2071–2100 (`endOfCenturyClimateYears`), the projection's last 30 years: the climate held at the end of the century. A year before 2071 without its own layer in every climate variable is drawn from 2071–2100 too (climateYear names such years once); a year of 2071–2100 missing from the data stops the run. Needs climateYear's `keepAvailableYears` (AllenLarocque/climateYear#3) | `climateYear`: `samplingRange = 2071:2100`, `yearSeed = .seed`, `keepAvailableYears = TRUE` |
-| `"historical"` | an observed year drawn from the fit years 1986–2025 (`historicalClimateYears`, `R/fire.R`); the fire regime of the fitting period, the basis scfm is calibrated on | `climateYear`: `samplingRange = 1986:2025`, `yearSeed = .seed` |
+| `"historical"` | an observed year drawn from 1986–2024 (`historicalClimateYears`, `R/fire.R`); the fire regime of the fitting period, the basis scfm is calibrated on | `climateYear`: `samplingRange = 1986:2024`, `yearSeed = .seed` |
 
 With `yearSeed`, the sequence of drawn years depends only on `.seed`, not on the run's other random
 numbers. `.climate` applies to `.fire = "fireSense"` only; with `"none"` or `"scfm"`, `"historical"`
@@ -199,7 +199,7 @@ then record what was left). Keep this in mind when comparing the two models.
 | Value | What a run reads |
 |---|---|
 | `"latest"` (default) | For each zone, its newest usable fit, whichever file holds it. A run can mix sets, and the choice changes when new fits are published |
-| The name of a set, e.g. `"Baseline_20261210"` | That set's two files (spread; ignition and escape). Every zone in the unit needs a fit in both, or the run stops before the first year. A name whose files do not exist also stops (`checkFireSenseFitFiles()`); fireSense alone would read the latest fits instead |
+| The name of a set, e.g. `"Baseline_20261210"` | That set's two files (spread; ignition and escape). Every zone in the unit needs a fit in both, or the run stops before the first year. Only sets fitted on 1986–2025 can be named. A name whose files cannot be read, or are empty, also stops (`checkFireSenseFitFiles()`); fireSense alone would read the latest fits instead |
 
 State on 2026-12-16 of `Baseline_20261210` (fire years 1986–2025): ignition fits for 46 zones, spread fits for 36. The 11 zones missing from its spread file have one in the set before it, `crpsCauseAnnNat_20261118` (1986–2024), which is what `"latest"` uses for them:
 
@@ -210,7 +210,9 @@ State on 2026-12-16 of `Baseline_20261210` (fire years 1986–2025): ignition fi
 
 (Zone polygons overlap, so shares add to more than 100 %.) So neither unit can run on `Baseline_20261210` by name until zones 4.3 and 14.4 are added. The set is still being added to (spread file last changed 2026-12-16), so its name fixes which set is read, not its exact content.
 
-With `"latest"`, two TSA 40 runs to 2027 finished on 2026-12-16 at these pins (ws3 planner, FEMIC curves, historical climate; simple planner, LandR curves, projected-endOfCentury).
+A set whose fits use a climate variable outside fireSense's default list needs it named in `.fireSenseIgnitionClimate`: canClimateData builds its layers before the fits are read.
+
+With `"latest"` and `.fireSenseIgnitionClimate = "Tmax_sm"`, two TSA 40 runs to 2027 finished on 2026-12-16 at these pins (ws3 planner, FEMIC curves, historical climate; simple planner, LandR curves, projected-endOfCentury).
 
 ### Climate
 
@@ -218,7 +220,7 @@ ClimateNA tile 16 covers TSA 11. Its CanESM5 SSP2-4.5 yearly archive for the 202
 
 ### NBAC download
 
-`fireSense_dataPrepFit`'s `.inputObjects` needs the national NBAC fire polygons (`https://cwfis.cfs.nrcan.gc.ca/downloads/nbac/NBAC_1972to2025_20260513_shp.zip`, 1,257,052,370 bytes), even with `doFit = FALSE`. NRCan's server ends every single-connection download of it at about 1,078.6 MB (curl error 18 over HTTP/1.1, 92 over HTTP/2), from any network; it accepts range requests. reproducible's single-stream download then failed on every attempt. AllenLarocque/reproducible 1aa5b6f (`dlGeneric()`) asks for the rest with a Range request and appends it, one connection at a time (option `reproducible.download.resumeTries`, default 5). The change was merged into PredictiveEcology/reproducible's development branch (PE #692, 2026-12-07). Since 2026-12-10 global.R pins PredictiveEcology/reproducible 1a2db64 (3.3.0.9000) for every setting: the fork pin for fireSense alone conflicted with forestInputs' floor (>= 3.2.1.9103), so each fireSense run reinstalled reproducible twice and changed the shared library. In a fireSense run the file downloads, is resumed once, and extracts.
+`fireSense_dataPrepFit`'s `.inputObjects` needs the national NBAC fire polygons (`https://cwfis.cfs.nrcan.gc.ca/downloads/nbac/NBAC_1972to2025_20260513_shp.zip`, 1,257,052,370 bytes), even with `doFit = FALSE`. NRCan's server ends every single-connection download of it at about 1,078.6 MB (curl error 18 over HTTP/1.1, 92 over HTTP/2), from any network; it accepts range requests. reproducible's single-stream download then failed on every attempt. AllenLarocque/reproducible 1aa5b6f (`dlGeneric()`) asks for the rest with a Range request and appends it, one connection at a time (option `reproducible.download.resumeTries`, default 5). The change was merged into PredictiveEcology/reproducible's development branch (PE #692, 2026-12-07). Since 2026-12-10 global.R pins PredictiveEcology/reproducible (first 1a2db64, now 5f9a985) for every setting: the fork pin for fireSense alone conflicted with forestInputs' floor (>= 3.2.1.9103), so each fireSense run reinstalled reproducible twice and changed the shared library. In a fireSense run the file downloads, is resumed once, and extracts.
 
 The first run in a library that has another reproducible than the pin installs the pinned one, then carries on with the version already loaded: stop that run and start a fresh R session (with the fork pin this happened on every fireSense run; with the one pin, once per library).
 
