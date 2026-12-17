@@ -230,8 +230,8 @@ test_that(".climate: 'projected' adds nothing; 'historical' samples observed fit
   expect_null(fireParams("fireSense")$climateYear)
   h <- fireParams("fireSense", climate = "historical", seed = 3L)
   expect_identical(h[names(h) != "climateYear"], fireParams("fireSense"))
-  expect_identical(h$climateYear, list(samplingRange = 1986:2024, yearSeed = 3L))
-  expect_identical(historicalClimateYears, 1986:2024)
+  expect_identical(h$climateYear, list(samplingRange = 1986:2025, yearSeed = 3L))
+  expect_identical(historicalClimateYears, 1986:2025)
   expect_error(checkClimate("hindcast", "fireSense"), ".climate must be one of")
   expect_error(checkClimate(NA_character_, "fireSense"), ".climate must be one of")
   expect_error(checkClimate("historical", "scfm"), "applies to .fire = \"fireSense\" only", fixed = TRUE)
@@ -324,6 +324,30 @@ test_that(".fireSenseIgnitionClimate: empty supplies nothing; names are added to
   expect_identical(ignitionClimateManifestValue(NULL), "")
   expect_identical(ignitionClimateManifestValue("Tmax_sm"), "Tmax_sm")
   expect_identical(ignitionClimateManifestValue(c("Tmax_sm", "PPT_sm")), "Tmax_sm, PPT_sm")
+})
+
+test_that(".fireSenseFits: 'latest' is as before; a set's name gives its two files, which must exist", {
+  expect_identical(fireParams("fireSense")$.globals, list(spreadFitFilename = "latest", ignitionFitFilename = "latest"))
+  expect_identical(fireParams("fireSense", fits = "latest"), fireParams("fireSense"))
+  n <- fireParams("fireSense", fits = "Baseline_20261210")
+  files <- list(spreadFitFilename = "fireSenseParams_1986-2025_linearFuel_esc50_20260925_Baseline_20261210.rds",
+                ignitionFitFilename = "fireSenseIgnitionParams_1986-2025_xgboostPoisson_20261013_Baseline_20261210.rds")
+  expect_identical(n$.globals, files)
+  expect_identical(n[names(n) != ".globals"], fireParams("fireSense")[names(n) != ".globals"])
+  for (bad in list(NA_character_, "", 1, c("a", "b"), "x.rds", "a/b"))
+    expect_error(checkFireSenseFits(bad), ".fireSenseFits must be", fixed = TRUE)
+  expect_error(checkFireSenseFits("Baseline_20261210", "scfm"), 'applies to .fire = "fireSense" only', fixed = TRUE)
+  expect_silent(checkFireSenseFits("latest", "scfm"))
+
+  d <- withr::local_tempdir(); folders <- c(spreadFitFilename = "S", ignitionFitFilename = "I")
+  check <- function(fits, listed) checkFireSenseFitFiles(fits, d, listFiles = function(folder) listed, folders = folders)
+  expect_silent(check("latest", character(0)))
+  expect_silent(check("Baseline_20261210", unlist(files)))
+  expect_error(check("Baselin", unlist(files)), "there is no file fireSenseParams_")
+  expect_error(check("Baseline_20261210", files[[1]]), "there is no file fireSenseIgnitionParams_")
+  ## offline: the files already in the input folder are enough
+  file.create(file.path(d, unlist(files)))
+  expect_silent(check("Baseline_20261210", character(0)))
 })
 
 test_that("the run manifest takes every .fireSenseIgnitionClimate value", {

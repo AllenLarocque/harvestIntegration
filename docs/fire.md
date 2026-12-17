@@ -78,7 +78,7 @@ without fire (an all-`NA` map for fireSense) changes nothing.
 ## Climate (`.climate`)
 
 fireSense's ignition and spread respond to yearly climate (fire-season drought and temperature
-variables of the fits). `canClimateData` prepares a historical stack (observed, 1981–2024) and a
+variables of the fits). `canClimateData` prepares a historical stack (observed, to 2025) and a
 projected one (CNRM-ESM2-1, SSP3-7.0, at its defaults), and `climateYear` picks one year of one of
 them for each simulation year (`climateYearsUsed.csv` in the output folder records the climate year
 and its source for every year).
@@ -87,16 +87,15 @@ and its source for every year).
 |---|---|---|
 | `"projected"` (default) | its own year of the projection (2025 uses 2025). The projection ends in 2100: later years are drawn at random from all available years (climateYear's default) | none: runs are as before |
 | `"projected-endOfCentury"` | as `"projected"` to 2100; each later year a projected year drawn from 2071–2100 (`endOfCenturyClimateYears`), the projection's last 30 years: the climate held at the end of the century. A year before 2071 without its own layer in every climate variable is drawn from 2071–2100 too (climateYear names such years once); a year of 2071–2100 missing from the data stops the run. Needs climateYear's `keepAvailableYears` (AllenLarocque/climateYear#3) | `climateYear`: `samplingRange = 2071:2100`, `yearSeed = .seed`, `keepAvailableYears = TRUE` |
-| `"historical"` | an observed year drawn from the fit years 1986–2024 (`historicalClimateYears`, `R/fire.R`); the fire regime of the fitting period, the basis scfm is calibrated on | `climateYear`: `samplingRange = 1986:2024`, `yearSeed = .seed` |
+| `"historical"` | an observed year drawn from the fit years 1986–2025 (`historicalClimateYears`, `R/fire.R`); the fire regime of the fitting period, the basis scfm is calibrated on | `climateYear`: `samplingRange = 1986:2025`, `yearSeed = .seed` |
 
 With `yearSeed`, the sequence of drawn years depends only on `.seed`, not on the run's other random
 numbers. `.climate` applies to `.fire = "fireSense"` only; with `"none"` or `"scfm"`, `"historical"`
 and `"projected-endOfCentury"` stop with an error.
 
-climateYear comes from Allen's fork (AllenLarocque/climateYear, branch
-`experiment/keep-available-years-firesense-climatedata`), which adds `keepAvailableYears`. A checkout
+climateYear comes from Allen's fork (AllenLarocque/climateYear, branch `allen-dev`), which adds `keepAvailableYears`. A checkout
 made before the switch still fetches from PredictiveEcology and may stay at the old commit, which
-ignores `keepAvailableYears`; a fireSense run then stops after setupProject() (`checkClimateYearCheckout()`). The pinned commit lives only on that branch (it is never merged), so the branch must be kept.
+ignores `keepAvailableYears`; a fireSense run then stops after setupProject() (`checkClimateYearCheckout()`).
 Move it once, in the project folder:
 
 ```sh
@@ -177,11 +176,11 @@ then record what was left). Keep this in mind when comparing the two models.
 
 | Item | Setting |
 |---|---|
-| Fire modules | `fireSense_ELFs` 58fdbdd, `fireSense_dataPrepFit` 4fb3a3e, `fireSense_ignitionFit` 2788c4b, `fireSense_spreadFit` c8a33c0, `fireSense_dataPrepPredict` 3e4812a, `fireSense_ignitionPredict` dbc29a6, `fireSense_spreadPredict` d4bc669, `fireSense_burn` b26bbc7; `canClimateData` 2030c52, `climateYear` 7f3f803 (Allen's fork, branch `experiment/keep-available-years-firesense-climatedata`: `modsForFireSense` code plus `keepAvailableYears`). Full SHAs in `R/fire.R` |
-| Fits | Predict only: the three fit modules have `doFit = FALSE` and read the newest rows of the fit ledgers (`spreadFitFilename = ignitionFitFilename = "latest"`); the predict modules take the fitted models from them |
-| Packages | fireSenseUtils 023801d (0.2.3.9201); LandR `modsForFireSense` ff8b146 (1.2.0.9068); reproducible PredictiveEcology 5f9a985 (3.3.0.9003, development 2026-12-16, pinned for every setting; has the resume of a download cut short, see "NBAC download") |
+| Fire modules | `fireSense_ELFs` 6917c4c, `fireSense_dataPrepFit` 512199c, `fireSense_ignitionFit` 95afcd5, `fireSense_spreadFit` c8a33c0, `fireSense_dataPrepPredict` a8adec1, `fireSense_ignitionPredict` dbc29a6, `fireSense_spreadPredict` d4bc669, `fireSense_burn` 44d11d9; `canClimateData` 71a50a1, `climateYear` 9f6e6b6 (Allen's fork, `allen-dev`: adds `keepAvailableYears`). These are the heads of 2026-12-16, as FireSenseTesting runs them. Full SHAs in `R/fire.R` |
+| Fits | Predict only: the three fit modules have `doFit = FALSE` and read the stored fits named by `.fireSenseFits` (default `"latest"`; see "Fits" below); the predict modules take the fitted models from them |
+| Packages | fireSenseUtils 03f8c34 (0.2.3.9206); climateData 63f7716 (3.0.0.9000); LandR `modsForFireSense` 93bcbc0 (1.2.0.9074); reproducible PredictiveEcology 5f9a985 (3.3.0.9003, development 2026-12-16, pinned for every setting; has the resume of a download cut short, see "NBAC download") |
 | Module order | fireSense's data preparation (`canClimateData`, `climateYear`, `fireSense_ELFs`, `fireSense_dataPrepFit`) inits after `Biomass_speciesData` and before `Biomass_borealDataPrep` (`initOrder` in `global.R`, `fireSenseDataPrepModules`), and is listed there too (`fireDataPrepModules()`); the other fireSense modules come last (`fireModules()`). See "Module order" below. The other `.fire` settings' module lists are unchanged |
-| Vegetation (fireSense only) | `Biomass_borealDataPrep` 6cec66d and `Biomass_core` 558c5eb, the heads of their `modsForFireSense` branches on 2026-12-02. The fireSense team's runs name these branches without pinning them, so these are the commits they use as of today. The other `.fire` settings keep the project's pins (b8e4540, ea4d586); the submodule gitlinks stay at those, and a fireSense run checks out the `modsForFireSense` commits in the working tree |
+| Vegetation (fireSense only) | `Biomass_borealDataPrep` b21a465 and `Biomass_core` 8280baf, the heads of their `modsForFireSense` branches on 2026-12-16. The fireSense team's runs name these branches without pinning them, so these are the commits they use as of today. The other `.fire` settings keep the project's pins (b8e4540, ea4d586); the submodule gitlinks stay at those, and a fireSense run checks out the `modsForFireSense` commits in the working tree |
 | Package library | fireSense runs must use their own library: `R_USER_DATA_DIR=<folder> Rscript global.R`, else `global.R` stops (`checkFireLibrary()`). They install other versions (LandR from `modsForFireSense`), and the shared library must not change, or the other settings would no longer reproduce |
 | Google Drive | The ledgers are public: `fireSetup()` calls `googledrive::drive_deauth()`. No sign-in, no token |
 | Species | `sppEquiv` from `LandR::speciesInStudyArea(mergeHybridSpruce = "engelmann")`: the hybrid white x Engelmann spruce merged into Engelmann spruce, as in the spread fit (`fireSenseSppEquiv()`; issues doc entry 6). The other `.fire` settings keep the default table, the hybrid its own species |
@@ -191,22 +190,27 @@ then record what was left). Keep this in mind when comparing the two models.
 
 ### Pin choices and why
 
-- **`fireSense_dataPrepFit` at 4fb3a3e** (2026-12-01), not its head. Later commits need LandR `development` >= 1.2.0.9069 (`prepInputsDisturbanceYear(sources)`). The `modsForFireSense` `Biomass_borealDataPrep` needs LandR `modsForFireSense` (`makeAndCleanInitialCohortData(rasterToMatch)`), which is 1.2.0.9068. The two LandR branches have diverged (53 and 6 commits), and neither has both functions.
+- **Everything moves together.** The fits published since 2026-12-10 need the modules of that time: with the pins of 2026-12-02, "latest" picked up a new ignition fit that the older code could not predict from, and TSA 40 stopped. Newer modules in turn need the newer `modsForFireSense` commits of LandR, `Biomass_borealDataPrep` and `Biomass_core`, fireSenseUtils, and climateData 3.
+- **Each package pin states its own version as the minimum**, or a fresh library can get the development head instead.
 - **LandR assertions off.** With them on, `fireSense_dataPrepFit`'s nested vegetation build stops in `LandR::assert2` (code 235). The cause: fireSense's land-cover map has codes outside `Biomass_borealDataPrep`'s list of land-cover codes, so the module skips its class-240 replacement, and ecoregion groups such as `3_240` remain. This happens with the `development` and the `modsForFireSense` branches alike. The fireSense team's launchers all set `LandR.assertions = FALSE`, so their runs carry the same groups. Worth raising with them.
 
-### Fits (checked with fireSenseUtils 023801d's readers)
+### Fits (`.fireSenseFits`)
 
-`latestSpreadFits()` and `latestIgnitionFits()` read every zone, with no row rejected as unusable by this code:
+| Value | What a run reads |
+|---|---|
+| `"latest"` (default) | For each zone, its newest usable fit, whichever file holds it. A run can mix sets, and the choice changes when new fits are published |
+| The name of a set, e.g. `"Baseline_20261210"` | That set's two files (spread; ignition and escape). Every zone in the unit needs a fit in both, or the run stops before the first year. A name whose files do not exist also stops (`checkFireSenseFitFiles()`); fireSense alone would read the latest fits instead |
 
-| Zone over TSA 11 | Share of TSA 11 | Spread fit (file, written) | Ignition and escape fit (file, written) |
-|---|---|---|---|
-| 14.2 | ~12 % | `fireSenseParams_1986-2024_linearFuel_esc50_20260925_natNowIgn_20261201.rds`, 2026-11-23 18:33 | `fireSenseIgnitionParams_1986-2024_xgboostPoisson_20261013_natNowIgn_20261201.rds`, 2026-12-02 11:30 |
-| 14.3 | ~61 % | same file, 2026-11-23 17:48 | same file, 2026-12-02 10:04 |
-| 14.4 | ~64 % | same file, 2026-11-23 19:19 | same file, 2026-12-02 13:32 |
+State on 2026-12-16 of `Baseline_20261210` (fire years 1986–2025): ignition fits for 46 zones, spread fits for 36. The 11 zones missing from its spread file have one in the set before it, `crpsCauseAnnNat_20261118` (1986–2024), which is what `"latest"` uses for them:
 
-(13.2.2 touches 0.3 % of the unit. The zone polygons overlap, so the shares add to more than 100 %.)
+| Unit | Zones (share of the unit's cells) | Without a Baseline spread fit |
+|---|---|---|
+| TSA 40 | 9.1.1 (70 %), 4.3 (44 %), 9.2.1 (19 %), 12.3 (18 %), 14.1 (17 %) | 4.3 |
+| TSA 11 | 14.4 (63 %), 14.3 (63 %), 14.2 (13 %) | 14.4 |
 
-The ignition ledger is being written as these runs go on: it had no zone-14 rows in the morning of 2026-12-02. The fit modules' own row checks run only in a simulation, so they are not yet confirmed.
+(Zone polygons overlap, so shares add to more than 100 %.) So neither unit can run on `Baseline_20261210` by name until zones 4.3 and 14.4 are added. The set is still being added to (spread file last changed 2026-12-16), so its name fixes which set is read, not its exact content.
+
+With `"latest"`, two TSA 40 runs to 2027 finished on 2026-12-16 at these pins (ws3 planner, FEMIC curves, historical climate; simple planner, LandR curves, projected-endOfCentury).
 
 ### Climate
 
