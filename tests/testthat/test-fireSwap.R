@@ -326,6 +326,35 @@ test_that(".fireSenseIgnitionClimate: empty supplies nothing; names are added to
   expect_identical(ignitionClimateManifestValue(c("Tmax_sm", "PPT_sm")), "Tmax_sm, PPT_sm")
 })
 
+test_that(".fireSenseFits: 'latest' is as before; a set's name gives its two files, which must exist", {
+  expect_identical(fireParams("fireSense")$.globals, list(spreadFitFilename = "latest", ignitionFitFilename = "latest"))
+  expect_identical(fireParams("fireSense", fits = "latest"), fireParams("fireSense"))
+  n <- fireParams("fireSense", fits = "Baseline_20261210")
+  files <- list(spreadFitFilename = "fireSenseParams_1986-2025_linearFuel_esc50_20260925_Baseline_20261210.rds",
+                ignitionFitFilename = "fireSenseIgnitionParams_1986-2025_xgboostPoisson_20261013_Baseline_20261210.rds")
+  expect_identical(n$.globals, files)
+  expect_identical(n[names(n) != ".globals"], fireParams("fireSense")[names(n) != ".globals"])
+  for (bad in list(NA_character_, "", 1, c("a", "b"), "x.rds", "a/b"))
+    expect_error(checkFireSenseFits(bad), ".fireSenseFits must be", fixed = TRUE)
+  expect_error(checkFireSenseFits("Baseline_20261210", "scfm"), 'applies to .fire = "fireSense" only', fixed = TRUE)
+  expect_silent(checkFireSenseFits("latest", "scfm"))
+
+  ## every file is read, from its own folder, and must have rows
+  folders <- c(spreadFitFilename = "S", ignitionFitFilename = "I")
+  rows <- list(data.frame(polygonID = "1"), data.frame(polygonID = "1")); names(rows) <- paste(c("S", "I"), unlist(files))
+  check <- function(fits, ledgers) checkFireSenseFitFiles(fits, "in", folders = folders,
+                                                          readLedger = function(file, folder) ledgers[[paste(folder, file)]])
+  expect_silent(check("latest", list()))
+  expect_silent(check("Baseline_20261210", rows))
+  expect_error(check("Baselin", rows), "no fits could be read from fireSenseParams_")
+  expect_error(check("Baseline_20261210", rows[1]), "no fits could be read from fireSenseIgnitionParams_")
+  rows[[1]] <- rows[[1]][0, , drop = FALSE]  # a file with no rows
+  expect_error(check("Baseline_20261210", rows), "no fits could be read from fireSenseParams_")
+  ## before anything of an earlier run is deleted
+  g <- readLines(testthat::test_path("..", "..", "global.R"))
+  expect_lt(grep("checkFireSenseFitFiles(", g, fixed = TRUE), grep("prepareRunFolder(out$paths", g, fixed = TRUE))
+})
+
 test_that("the run manifest takes every .fireSenseIgnitionClimate value", {
   source(testthat::test_path("..", "..", "R", "checks.R"), local = TRUE)
   for (v in list(character(0), "Tmax_sm", c("Tmax_sm", "PPT_sm"))) {

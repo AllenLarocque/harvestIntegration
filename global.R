@@ -54,7 +54,7 @@ checkYieldSource(.yieldSource, .planner)
 if (!exists(".volumeConversion")) .volumeConversion <- volumeConversionDefault
 if (!exists(".volumeConversionCompare")) .volumeConversionCompare <- character(0)
 checkVolumeConversion(.volumeConversion, .volumeConversionCompare, .planner, .yieldSource)
-## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the newest
+## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the stored
 ## fits in the fireSense ledgers; needs its own package library and other vegetation pins, docs/fire.md). Burned cells become applied wildfire rows
 ## and lose their cohorts (disturbanceApply_LandR), then regenerate by LandR's serotiny and
 ## resprouting (regenerate_LandR), in the fire year. Set here, as .planner is.
@@ -63,7 +63,7 @@ checkFire(.fire)
 checkFireLibrary(.fire)  # fireSense: its own package library (R/fire.R)
 ## Climate of a fireSense run (R/fire.R, climateParams()): "projected" (default: each year its own year
 ## of canClimateData's projection, CNRM-ESM2-1 SSP3-7.0) or "historical" (each year an observed year
-## drawn from the fit years 1986-2024, seeded by .seed) or "projected-endOfCentury" (as "projected" to
+## drawn from the years 1986-2024, seeded by .seed) or "projected-endOfCentury" (as "projected" to
 ## 2100, then seeded draws from 2071-2100). fireSense only.
 if (!exists(".climate")) .climate <- "projected"
 checkClimate(.climate, .fire)
@@ -75,6 +75,10 @@ checkFireMultiplier(.fireMultiplier, .fire)
 ## whose zone 9.1.1 ignition fit uses it. Empty (default): fireSense's own list, as before.
 if (!exists(".fireSenseIgnitionClimate")) .fireSenseIgnitionClimate <- character(0)
 checkFireSenseIgnitionClimate(.fireSenseIgnitionClimate, .fire)
+## fireSense: the stored fits to predict from (R/fire.R, fireSenseFitFiles()): "latest" (default: each zone's
+## newest fit, so a run can mix files) or the name of one set, e.g. "Baseline_20261210".
+if (!exists(".fireSenseFits")) .fireSenseFits <- "latest"
+checkFireSenseFits(.fireSenseFits, .fire)
 ## Whether the fire model's burns change the forest (R/fire.R, checkFireApply()): TRUE (default), as
 ## before; FALSE runs the fire model's set-up and calculations without applying its burns.
 if (!exists(".fireApply")) .fireApply <- TRUE
@@ -128,6 +132,7 @@ out <- SpaDES.project::setupProject(
   .climate = .climate,
   .fireMultiplier = .fireMultiplier,
   .fireSenseIgnitionClimate = .fireSenseIgnitionClimate,
+  .fireSenseFits = .fireSenseFits,
   .fireApply = .fireApply,
   .rep = .rep,
   .seed = .seed,
@@ -179,7 +184,7 @@ out <- SpaDES.project::setupProject(
   packages = c(firePackages(.fire)                                                       # R/fire.R
                , "AllenLarocque/disturbanceTable@1c7e598250e005df4d21762e9a79dccfc18b04e6" # the disturbance table the chain shares
                , "AllenLarocque/integrationSchemas@10e542c34c326820d4dd20d374f117730c82744a (>= 0.5.0)" # inventory, THLB, constraints schemas
-               , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9053)" # development, 2026-11-27
+               , "PredictiveEcology/SpaDES.core@8112c1cd37c1cf314b42f8fe9e9315ff0dea8105 (>= 3.2.1.9082)" # development, 2026-11-27
                , "PredictiveEcology/reproducible@5f9a985e6006b0adc095599dab9d9770fac441c2 (>= 3.3.0.9003)" # development, 2026-12-16, for every setting:
                                                                                          # it has the resume of a cut-short download (PE #692) that fireSense's
                                                                                          # NBAC download needs, and meets forestInputs' floor (>= 3.3.0.9001)
@@ -256,7 +261,7 @@ out <- SpaDES.project::setupProject(
                               ## plan's allocation, so runs with the same .seed place the same cells
                               pythonSeed = as.integer(.seed)),
     disturbanceApply_LandR = list(checkMassBalance = TRUE)    # massBalance_<year>.csv next to planned/applied
-  ) |> utils::modifyList(fireParams(.fire, climate = .climate, seed = .seed, fireMultiplier = .fireMultiplier, apply = .fireApply)),  # the fire slot's parameters (R/fire.R); none for "none"
+  ) |> utils::modifyList(fireParams(.fire, climate = .climate, seed = .seed, fireMultiplier = .fireMultiplier, apply = .fireApply, fits = .fireSenseFits)),  # the fire slot's parameters (R/fire.R); none for "none"
   ## objects; each may use the ones above it. The area, in longitude/latitude: the management unit from
   ## the BC Data Catalogue, downloaded once through prepInputs() (R/studyArea.R)
   .area = bcManagementUnitArea(.unit, destinationPath = paths$inputPath),
@@ -358,10 +363,15 @@ if (isTRUE(doRun)) {
   ## record the run as "running", and as "completed" once it has finished; the checks read only
   ## completed runs, so years of two runs are never mixed.
   ## (the settings as setupProject() resolved them, defaults included, are the dot elements of `out`)
+  ## (first, for a fireSense run on a named set of fits: its files must be readable, R/fire.R)
+  if (identical(out$.fire, "fireSense")) {
+    googledrive::drive_deauth()  # the ledgers are public: no sign-in
+    checkFireSenseFitFiles(out$.fireSenseFits, out$paths$inputPath)
+  }
   prepareRunFolder(out$paths$outputPath, overwrite = out$.overwrite)
   settingNames <- c(".unit", ".harvestType", ".rotationAge", ".bcLevel", ".thlbAge", ".thlbMethod",
                     ".standInventory", ".includeDeferrals", ".prescription", ".planner", ".harvestAreaTarget",
-                    ".fire", ".climate", ".fireMultiplier", ".fireSenseIgnitionClimate", ".fireApply", ".rep", ".seed")
+                    ".fire", ".climate", ".fireMultiplier", ".fireSenseIgnitionClimate", ".fireSenseFits", ".fireApply", ".rep", ".seed")
   runSettings <- stats::setNames(out[settingNames], sub("^\\.", "", settingNames))
   ## the manifest holds one value per setting: the extra ignition variables as one string ("" = none)
   runSettings$fireSenseIgnitionClimate <- ignitionClimateManifestValue(runSettings$fireSenseIgnitionClimate)
