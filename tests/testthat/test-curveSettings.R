@@ -7,11 +7,13 @@ source(testthat::test_path("..", "..", "R", "curveSettings.R"))
 source(testthat::test_path("..", "..", "R", "launcherSetup.R"))
 source(testthat::test_path("helper-moduleList.R"))
 
-landrMixPin <- "AllenLarocque/yieldCurves_LandR@168c5b5cf38c13da6947092f639629a9422e8810"  # 0.2.2: both landrMixFromBareGround and landrFromCohorts
+landrMixPin <- "AllenLarocque/yieldCurves_LandR@31da25848885b408ad1728b7dc08b66268fa82f1"  # 0.3.0: both landrMixFromBareGround and landrFromCohorts
 ws3HarvestPin <- "AllenLarocque/biomass_ws3Harvest@61c5f0ef0305d8eac4d75d3c40a5e388b01593d9"  # 0.4.0: regenCurveMap
 oldWs3HarvestPin <- "AllenLarocque/biomass_ws3Harvest@c965f76004f54be00e6ba0b062433a6c1708dbac"
 oldConstraintsPin <- "AllenLarocque/harvestConstraints_BC@76fe3b50c3c9a7d8bd8d916ba7ab0a8d48616f0e"
 newConstraintsPin <- "AllenLarocque/harvestConstraints_BC@69b557b131d17c4662cb5350a410a04c1514dc3a"
+ws3TablesPin <- "AllenLarocque/biomass_yieldTablesWS3@894daadb71c115b156e718bfb0bd90dec761fbb6"  # 0.4.1: biomassVolumeConversion 0.1.1
+oldWs3TablesPin <- "AllenLarocque/biomass_yieldTablesWS3@4fc32e6f9f2088f6bbe67400093542af0d4b3e2c"
 
 test_that("curveSettings(): defaults, the old .yieldSource values as aliases, and the new settings", {
   expect_identical(curveSettings(), list(existing = "landrSingleSpecies", regen = NA_character_))
@@ -55,7 +57,7 @@ test_that("curveSettings(): both .yieldSource and .existingCurves, unknown value
 
 test_that("existingCurvesModule() gives each curve module, pinned by commit; landrFromCohorts is yieldCurves_LandR too", {
   expect_identical(existingCurvesModule("landrSingleSpecies"),
-                   "AllenLarocque/biomass_yieldTablesWS3@4fc32e6f9f2088f6bbe67400093542af0d4b3e2c")
+                   ws3TablesPin)
   expect_identical(existingCurvesModule("landrMixFromBareGround"), landrMixPin)
   expect_identical(existingCurvesModule("femic"),
                    "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce")
@@ -244,11 +246,14 @@ test_that("yieldCurves_LandR's init order check passes with global.R's settings"
 
 ## The pins that differ from the snapshot's, by design: harvestConstraints_BC (reads the tables only up to
 ## thlbAge) and biomass_ws3Harvest 0.4.0 (an optional input regenCurveMap; NULL, as at the defaults, is no
-## change: its seeded-plan tests give byte-identical plans)
+## change: its seeded-plan tests give byte-identical plans) and biomass_yieldTablesWS3 0.4.1 (pins
+## biomassVolumeConversion 0.1.1, which only adds boudewynKeys(); curves unchanged)
 allowedPinChanges <- function(modules)
-  sub(oldWs3HarvestPin, ws3HarvestPin, sub(oldConstraintsPin, newConstraintsPin, modules, fixed = TRUE), fixed = TRUE)
+  sub(oldWs3TablesPin, ws3TablesPin,
+      sub(oldWs3HarvestPin, ws3HarvestPin, sub(oldConstraintsPin, newConstraintsPin, modules, fixed = TRUE), fixed = TRUE),
+      fixed = TRUE)
 
-test_that("global.R: at the defaults the module lists, init orders and parameters are allen-dev's, bar the harvestConstraints_BC and biomass_ws3Harvest pins", {
+test_that("global.R: at the defaults the module lists, init orders and parameters are allen-dev's, bar the harvestConstraints_BC, biomass_ws3Harvest and biomass_yieldTablesWS3 pins", {
   snap <- dget(testthat::test_path("fixtures", "defaultsSnapshot-1c5a103.R"))
   expect_length(snap, 12)
   for (k in names(snap)) {
@@ -258,6 +263,7 @@ test_that("global.R: at the defaults the module lists, init orders and parameter
     expected <- allowedPinChanges(snap[[k]]$modules)
     expect_identical(sum(snap[[k]]$modules == oldConstraintsPin), 1L, info = k)
     expect_identical(sum(snap[[k]]$modules == oldWs3HarvestPin), as.integer(key[2] == "ws3"), info = k)
+    expect_identical(sum(snap[[k]]$modules == oldWs3TablesPin), as.integer(key[2] == "ws3" && key[3] == "landr"), info = k)
     expect_identical(globalModuleList(key[1], key[2], existingCurves = e), expected, info = k)
     expect_identical(globalModuleList(key[1], key[2], yieldSource = key[3]), expected, info = k)
     expect_identical(globalLoadOrder(key[1], key[2], existingCurves = e), snap[[k]]$loadOrder, info = k)

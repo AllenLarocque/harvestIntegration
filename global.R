@@ -78,9 +78,10 @@ checkVolumeConversion(.volumeConversion, .volumeConversionCompare, .planner, .cu
 ## manifest.
 if (!exists(".volumeRule")) .volumeRule <- volumeRuleDefault
 checkVolumeRule(.volumeRule, .planner, .curves$existing)
-## .existingCurves "landrFromCohorts": the most curves yieldCurves_LandR groups the grown pixel groups
-## into (its nCurveGroups; the ws3 model also holds the regenerated-stand curves). Recorded in the run
-## manifest; NA for other curves.
+## .existingCurves "landrFromCohorts": the number of curves yieldCurves_LandR groups the grown pixel
+## groups into (its nCurveGroups), a target raised to the strata count when a plan has more, with a
+## warning; the ws3 model also holds the regenerated-stand curves. Recorded in the run manifest as set;
+## NA for other curves.
 if (!exists(".nCurveGroups")) .nCurveGroups <- nCurveGroupsDefault
 checkNCurveGroups(.nCurveGroups, .planner, .curves$existing)
 ## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the stored
