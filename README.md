@@ -246,8 +246,9 @@ Biomass_core run per plan (module estimate for TSA 40: about 12 minutes).
 `76fe3b5`), which reads the tables only up to `.thlbAge` (the module's own test shows it gives the same THLB and
 green-up as the old pin while the tables end at `.thlbAge`), and `biomass_ws3Harvest` (`61c5f0e`, from `c965f76`,
 version 0.4.0), whose new input `regenCurveMap` is NULL unless `yieldCurves_LandR` makes one (its seeded-plan tests
-give byte-identical plans without it). `yieldCurves_LandR` moves to 0.2.2 (`168c5b5`) for the bare-ground curves
-too. The run manifest gains `existingCurves`, `regenCurves`, `volumeRule` and `nCurveGroups`. A test (`tests/testthat/test-curveSettings.R`) compares the
+give byte-identical plans without it), and `biomass_yieldTablesWS3` (`894daad`, from `4fc32e6`, version 0.4.1), which
+pins `biomassVolumeConversion` 0.1.1 as `yieldCurves_LandR` does (it only adds `boudewynKeys()`; curves unchanged).
+`yieldCurves_LandR` moves to 0.3.0 (`31da258`) for the bare-ground curves too. The run manifest gains `existingCurves`, `regenCurves`, `volumeRule` and `nCurveGroups`. A test (`tests/testthat/test-curveSettings.R`) compares the
 module lists, init orders and parameters at the defaults with a snapshot of the previous head.
 
 #### FEMIC yield curves

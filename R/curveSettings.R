@@ -79,10 +79,10 @@ curveSettings <- function(yieldSource = NULL, existingCurves = NULL, regenCurves
 
 ## The curve module of `.existingCurves`, pinned by commit. yieldCurves_LandR (0.2.2) makes both the
 ## bare-ground and the from-cohorts curves, so one pin serves both.
-yieldCurvesLandrPin <- "AllenLarocque/yieldCurves_LandR@168c5b5cf38c13da6947092f639629a9422e8810"
+yieldCurvesLandrPin <- "AllenLarocque/yieldCurves_LandR@31da25848885b408ad1728b7dc08b66268fa82f1"
 existingCurvesModule <- function(existing) {
   switch(checkExistingCurvesValue(existing),
-         landrSingleSpecies = "AllenLarocque/biomass_yieldTablesWS3@4fc32e6f9f2088f6bbe67400093542af0d4b3e2c",
+         landrSingleSpecies = "AllenLarocque/biomass_yieldTablesWS3@894daadb71c115b156e718bfb0bd90dec761fbb6",
          landrMixFromBareGround = yieldCurvesLandrPin,
          landrFromCohorts = yieldCurvesLandrPin,
          femic = "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce",
