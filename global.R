@@ -6,8 +6,8 @@
 ## shared THLB and harvest constraints (harvestConstraints_BC, built once at init). The planner is
 ## set by `.planner`: "simple" (simpleHarvestPlanning, a Hanzlik cut each year) or "ws3"
 ## (biomass_ws3Harvest: the ws3 optimiser, in Python through reticulate, plans every 10 years from
-## the yield curves of biomass_yieldTablesWS3, or of yieldCurves_FEMIC with `.yieldSource = "femic"`, or
-## of yieldCurves_RSYC with `.yieldSource = "rsyc"`;
+## the yield curves of biomass_yieldTablesWS3, or of the module `.existingCurves` names (yieldCurves_LandR,
+## yieldCurves_FEMIC or yieldCurves_RSYC);
 ## each year's slice of the plan becomes planned rows).
 ##
 ## Run from this folder: Rscript global.R. Set `doRun <- FALSE` first to stop after setupProject().
@@ -25,6 +25,7 @@ if (!exists("doRun")) doRun <- TRUE
 if (!exists("outputRoot")) outputRoot <- "outputs"
 
 ## Project library first, PE r-universe first in repos (see R/launcherSetup.R); the run manifest (R/checks.R)
+source("R/curveSettings.R")
 source("R/launcherSetup.R")
 source("R/checks.R")
 source("R/studyArea.R")
@@ -35,25 +36,45 @@ source("R/fire.R")
 ## parameters and outputs below depend on it, and not all of setupProject()'s arguments see the dots.
 if (!exists(".planner")) .planner <- "simple"
 checkPlanner(.planner)
-## The ws3 planner's yield curves (R/launcherSetup.R, plannerModules()): "landr" (default:
+## The ws3 planner's yield curves (R/curveSettings.R, R/launcherSetup.R, plannerModules()), chosen by
+## two settings, set here as .planner is and recorded in the run manifest, not in the output folder name.
+## .existingCurves: the curves of the stands that exist. "landrSingleSpecies" (default: the module
 ## biomass_yieldTablesWS3, LandR's curves by species, site quality and ecoregion, with LandR's stand
-## classes) or "femic" (yieldCurves_FEMIC: the BC planners' FEMIC curves of the unit, VDYP7 natural
-## stands, with FEMIC's analysis units as stand classes; ws3 planner and units listed in its
-## data/femicUnits.csv only) or "rsyc" (yieldCurves_RSYC: RSYC's national remote-sensing curves by
-## ecodistrict and leading species, with those as stand classes; ws3 planner only, any unit). Set
-## here, as .planner is; recorded in the run manifest, not in the output folder name.
-if (!exists(".yieldSource")) .yieldSource <- "landr"
-checkYieldSource(.yieldSource, .planner)
-## The biomass-to-merchantable-volume conversion of LandR's yield curves (biomass_yieldTablesWS3's
-## volumeConversion; R/launcherSetup.R, checkVolumeConversion()): a biomassVolumeConversion method,
-## "boudewynSplit" by default ("boudewynInverse" gives the curves of module versions 0.2 to 0.3).
-## .volumeConversionCompare: further methods the module also converts every curve with, into its
-## output yieldCurvesCompare (the plan does not use them); empty (default): none. Both apply to
-## .planner "ws3" with .yieldSource "landr" only. Set here, as .yieldSource is; recorded in the run
-## manifest, not in the output folder name.
+## classes), "landrMixFromBareGround" (yieldCurves_LandR: Biomass_yieldTables' tables, every species set
+## grown together from bare ground, with a stand class per species set and ecoregion; ws3 planner only),
+## "landrFromCohorts" (not built yet: the run stops), "femic" (yieldCurves_FEMIC: the BC planners' FEMIC
+## curves of the unit, VDYP7 natural stands, with FEMIC's analysis units as stand classes; ws3 planner
+## and units listed in its data/femicUnits.csv only) or "rsyc" (yieldCurves_RSYC: RSYC's national
+## remote-sensing curves by ecodistrict and leading species, with those as stand classes; ws3 planner
+## only, any unit).
+## .regenCurves: the curves of regenerating stands. NA (default): clear-cut stands keep their own
+## curve, as before. "landrMixFromBareGround" or "landrMixHeadstart" (curves where serotinous and
+## resprouting species grow alone for the first years): with the bare-ground curves only; the pairs
+## that need planting stop the run.
+## .yieldSource ("landr", "femic", "rsyc") is the old name of .existingCurves ("landr" is
+## "landrSingleSpecies"); setting both stops the run.
+if (!exists(".yieldSource")) .yieldSource <- NULL
+if (!exists(".existingCurves")) .existingCurves <- NULL
+if (!exists(".regenCurves")) .regenCurves <- NULL
+.curves <- curveSettings(.yieldSource, .existingCurves, .regenCurves)  # list(existing, regen)
+checkCurveSettings(.curves$existing, .curves$regen, .planner)
+## The biomass-to-merchantable-volume conversion of LandR's yield curves (the volumeConversion of
+## biomass_yieldTablesWS3 and yieldCurves_LandR; R/launcherSetup.R, checkVolumeConversion()): a
+## biomassVolumeConversion method, "boudewynSplit" by default ("boudewynInverse" gives the curves of
+## module versions 0.2 to 0.3). .volumeConversionCompare: further methods biomass_yieldTablesWS3 also
+## converts every curve with, into its output yieldCurvesCompare (the plan does not use them); empty
+## (default): none. .volumeConversion applies to .planner "ws3" with .existingCurves "landrSingleSpecies"
+## or a bare-ground value, .volumeConversionCompare to "landrSingleSpecies" only. Set here, as
+## .existingCurves is; recorded in the run manifest, not in the output folder name.
 if (!exists(".volumeConversion")) .volumeConversion <- volumeConversionDefault
 if (!exists(".volumeConversionCompare")) .volumeConversionCompare <- character(0)
-checkVolumeConversion(.volumeConversion, .volumeConversionCompare, .planner, .yieldSource)
+checkVolumeConversion(.volumeConversion, .volumeConversionCompare, .planner, .curves$existing)
+## How yieldCurves_LandR turns a mixed stand's biomass into volume (its volumeRule): "leadFixed"
+## (default: the whole stand's biomass converted with the Boudewyn keys of one leading species per
+## curve), "leadEachAge" or "perSpecies" (see the module). Bare-ground curves only; recorded in the run
+## manifest.
+if (!exists(".volumeRule")) .volumeRule <- volumeRuleDefault
+checkVolumeRule(.volumeRule, .planner, .curves$existing)
 ## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the stored
 ## fits in the fireSense ledgers; needs its own package library and other vegetation pins, docs/fire.md). Burned cells become applied wildfire rows
 ## and lose their cohorts (disturbanceApply_LandR), then regenerate by LandR's serotiny and
@@ -169,12 +190,12 @@ out <- SpaDES.project::setupProject(
               , "PredictiveEcology/Biomass_speciesFactorial@683d0e666aa4c77764fbf6fe2d47bebfeedb3d0c" # the factorial table speciesParameters fits to
               , "PredictiveEcology/Biomass_speciesParameters@35cc136d4d8ab7c51485888737c5392da6c79437" # growth curves from permanent sample plots
               , "PredictiveEcology/Biomass_yieldTables@6fc7679b2d0c7529a2bcf194f32013639dc0e69e"  # yield curves (init only)
-              , "AllenLarocque/harvestConstraints_BC@76fe3b50c3c9a7d8bd8d916ba7ab0a8d48616f0e"    # THLB and harvest-constraint zones and rules
+              , "AllenLarocque/harvestConstraints_BC@69b557b131d17c4662cb5350a410a04c1514dc3a"    # THLB and harvest-constraint zones and rules
               , biomassCoreModule                                                                  # growth; fireSense: modsForFireSense
               , "AllenLarocque/standInventory_LandR@c2ec3ca88b786921a2e8785b003a4718e9d37132"     # stand inventory, each year before the harvest
               , "AllenLarocque/disturbanceApply_LandR@f8c4c12f83d77f5d5b1761c3d6c5a1e790cdc883"   # apply: removes the planned biomass (and burned cohorts)
               , "AllenLarocque/regenerate_LandR@3784e134adb106e3ec1ff14dee6cc0906c295287"         # replant: regenPrescriptions (and post-fire regeneration)
-              , plannerModules(.planner, .yieldSource)                                            # plan and its curves (R/launcherSetup.R)
+              , plannerModules(.planner, existingCurves = .curves$existing, regenCurves = .curves$regen) # plan and its curves (R/launcherSetup.R)
               , fireModules(.fire)),                                                              # fire (R/fire.R)
   times = list(start = startYear, end = .endYear),
   ## the project's own library; module reqdPkgs are added by setupProject. GitHub packages are
@@ -211,13 +232,17 @@ out <- SpaDES.project::setupProject(
     Biomass_speciesParameters = list(.plots = "png", standAgesForFitting = c(0, 100),
                                      balanceGrowth = TRUE), # lets spruce, fir and pine grow side by side
     localEcozones = list(bcLevel = .bcLevel),
-    Biomass_yieldTables = list(maxAge = .thlbAge, moduleNameAndBranch = biomassCoreModule),
+    ## the tables run to .thlbAge, or to 300 years when yieldCurves_LandR makes the curves (a landrMix*
+    ## value): harvestConstraints_BC reads them only up to .thlbAge, so the THLB and green-up are the same
+    Biomass_yieldTables = list(maxAge = yieldTablesMaxAge(.curves$existing, .curves$regen, .thlbAge),
+                               moduleNameAndBranch = biomassCoreModule),
     harvestConstraints_BC = list(thlbAge = .thlbAge, thlbMethod = .thlbMethod,
                                  includeDeferrals = .includeDeferrals),
     ## stratum and curveID in the stand inventory (the module's default since 0.3.0 leaves them NA);
-    ## biomass_ws3Harvest's curveSource = "yieldCurves" reads curveID. With .yieldSource "femic", the
+    ## biomass_ws3Harvest's curveSource = "yieldCurves" reads curveID. With .existingCurves "femic", the
     ## standClassifier of yieldCurves_FEMIC classifies them (FEMIC analysis units; siteQualityBins unused);
-    ## with "rsyc", that of yieldCurves_RSYC (ecodistrict x leading species; siteQualityBins unused)
+    ## with "rsyc", that of yieldCurves_RSYC (ecodistrict x leading species; siteQualityBins unused);
+    ## with "landrMixFromBareGround", that of yieldCurves_LandR (species set x ecoregion; siteQualityBins unused)
     standInventory_LandR = list(classifyStands = TRUE, siteQualityBins = siteQualityBins),
     simpleHarvestPlanning = list(hanzlik = TRUE, harvestType = .harvestType, rotationAge = .rotationAge,
                                  harvestPriority = 2.5,        # before apply (3) and replant (3.5), before growth (5, 6)
@@ -232,17 +257,23 @@ out <- SpaDES.project::setupProject(
     biomass_yieldTablesWS3 = list(.useCache = FALSE, siteQualityBins = siteQualityBins,
                                   volumeConversion = .volumeConversion,
                                   volumeConversionCompare = .volumeConversionCompare),
-    ## .yieldSource "femic": the unit's FEMIC curves (TSA40 -> "40"), VDYP7 natural-stand curves for all
+    ## .existingCurves "femic": the unit's FEMIC curves (TSA40 -> "40"), VDYP7 natural-stand curves for all
     ## stands; with its curveFallbacks for strata FEMIC has no curve for
     ## not cached: its init returns functions (the stand classifier, the fallbacks) that must not come
     ## back from a cache; the slow VRI site layers have their own Cache() inside the module
     yieldCurves_FEMIC = list(.useCache = FALSE, femicUnit = femicUnitOf(.unit), curveSet = "unmanaged"),
-    ## .yieldSource "rsyc": RSYC's national curves for every ecodistrict of the study area x LandR
+    ## .existingCurves "rsyc": RSYC's national curves for every ecodistrict of the study area x LandR
     ## species, total volume converted to merchantable with Boudewyn's Table 14 rows of the
     ## jurisdiction (the units here are BC management units); with its curveFallbacks for species
     ## without a published curve (e.g. planted later). Not cached, as yieldCurves_FEMIC (its init
     ## returns functions); it caches the ecodistrict rasterisation and the curves inside
     yieldCurves_RSYC = list(.useCache = FALSE, jurisdiction = "BC"),
+    ## .existingCurves "landrMixFromBareGround": curves of Biomass_yieldTables' bare-ground tables, one per
+    ## leading species, species set and ecoregion (and, with .regenCurves "landrMixHeadstart", head-start
+    ## curves for regenerating stands; Biomass_yieldTables' headstartYears, 5 by default, makes the tables).
+    ## Not cached, as yieldCurves_FEMIC (its init returns functions: the classifier and fallbacks)
+    yieldCurves_LandR = list(.useCache = FALSE, existingCurves = .curves$existing, regenCurves = .curves$regen,
+                             volumeRule = .volumeRule, volumeConversion = .volumeConversion),
     biomass_ws3Harvest = list(.useCache = FALSE,
                               ws3BaseYear = as.integer(startYear), # ws3's period 0
                               curveSource = "yieldCurves",         # development types from standInventory$curveID, curves from the shared yieldCurves table
@@ -307,9 +338,9 @@ out <- SpaDES.project::setupProject(
 ## parameters of the modules in this run only (the other planner's are dropped)
 out$params <- out$params[names(out$params) %in% c(".globals", unlist(out$modules))]
 
-## .yieldSource "femic": the unit must be one yieldCurves_FEMIC has curves for (its data/femicUnits.csv,
+## .existingCurves "femic": the unit must be one yieldCurves_FEMIC has curves for (its data/femicUnits.csv,
 ## in the module folder setupProject() has checked out; the module path can hold several folders)
-checkYieldSource(.yieldSource, out$.planner, out$.unit, modulePath = out$paths$modulePath)
+checkCurveSettings(.curves$existing, .curves$regen, out$.planner, out$.unit, modulePath = out$paths$modulePath)
 
 ## fireSense: climateYear must be checked out at its pin, Allen's fork (R/fire.R); an older checkout
 ## would ignore the "projected-endOfCentury" parameters
@@ -346,14 +377,17 @@ if (out$.planner == "ws3") {
 ## (its yearly build, priority 2, runs before the planning, 2.25 for ws3, and the harvest, 2.5, either
 ## way). Only the modules of the run are kept, so one order serves both planners. fireSense's data
 ## preparation inits before Biomass_borealDataPrep (fireSenseDataPrepModules, R/fire.R); in the other
-## settings these modules are absent, so their order is as before. yieldCurves_FEMIC (.yieldSource
+## settings these modules are absent, so their order is as before. yieldCurves_FEMIC (.existingCurves
 ## "femic") inits after Biomass_core (it reads pixelGroupMap and checks cohortData's species) and before
-## standInventory_LandR, which uses the standClassifier it creates; absent with "landr". yieldCurves_RSYC
-## (.yieldSource "rsyc") takes the same place, for the same reasons (it reads pixelGroupMap and species).
+## standInventory_LandR, which uses the standClassifier it creates; absent with "landrSingleSpecies".
+## yieldCurves_RSYC (.existingCurves "rsyc") takes the same place, for the same reasons (it reads
+## pixelGroupMap and species). yieldCurves_LandR (.existingCurves "landrMixFromBareGround") takes it too, after
+## Biomass_yieldTables (its tables) and harvestConstraints_BC, and for the same reasons: it reads
+## cohortData and pixelGroupMap, and creates the standClassifier standInventory_LandR uses.
 initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData", fireSenseDataPrepModules,
                "Biomass_borealDataPrep",
                "Biomass_speciesParameters", "Biomass_core", "Biomass_yieldTables", "harvestConstraints_BC",
-               "yieldCurves_FEMIC", "yieldCurves_RSYC", "standInventory_LandR", "simpleHarvestPlanning",
+               "yieldCurves_LandR", "yieldCurves_FEMIC", "yieldCurves_RSYC", "standInventory_LandR", "simpleHarvestPlanning",
                "biomass_yieldTablesWS3", "biomass_ws3Harvest",
                "disturbanceApply_LandR", "regenerate_LandR", fireInitOrder)
 out$loadOrder <- union(intersect(initOrder, unlist(out$modules)), unlist(out$modules))
@@ -376,10 +410,13 @@ if (isTRUE(doRun)) {
   ## the manifest holds one value per setting: the extra ignition variables as one string ("" = none)
   runSettings$fireSenseIgnitionClimate <- ignitionClimateManifestValue(runSettings$fireSenseIgnitionClimate)
   ## set before setupProject(), as .planner's module list is; NA for the simple planner (no curves)
-  runSettings$yieldSource <- manifestYieldSource(.yieldSource, out$.planner)
-  ## set before setupProject(), as .yieldSource is; NA without LandR's curves
+  runSettings$yieldSource <- manifestYieldSource(.curves$existing, out$.planner)  # the old field: "landr", "femic", "rsyc", else NA
+  runSettings <- c(runSettings, manifestCurves(.curves$existing, .curves$regen, out$.planner))
+  ## set before setupProject(), as .existingCurves is; NA without LandR's curves
   runSettings <- c(runSettings, manifestVolumeConversion(.volumeConversion, .volumeConversionCompare,
-                                                         out$.planner, .yieldSource))
+                                                         out$.planner, .curves$existing))
+  ## NA unless yieldCurves_LandR makes the curves
+  runSettings$volumeRule <- manifestVolumeRule(.volumeRule, out$.planner, .curves$existing)
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
                    settings = effectivePlannerSettings(runSettings, out$.planner))
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache

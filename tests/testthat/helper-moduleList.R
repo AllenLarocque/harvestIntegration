@@ -7,16 +7,20 @@ evalGlobalAssignments <- function(env, names, root = testthat::test_path("..", "
 }
 
 ## The `modules` argument of global.R's setupProject() call, evaluated for a `.fire`, `.planner` and
-## `.yieldSource` without running setupProject() (R/launcherSetup.R and R/fire.R give the functions it
+## `.yieldSource` (or `.existingCurves` and `.regenCurves`, which replace it; set at most one of the
+## two ways) without running setupProject() (R/launcherSetup.R and R/fire.R give the functions it
 ## calls).
-globalModuleList <- function(fire, planner, yieldSource = "landr") {
+globalModuleList <- function(fire, planner, yieldSource = NULL, existingCurves = NULL,
+                             regenCurves = NULL) {
   root <- testthat::test_path("..", "..")
   env <- new.env(parent = globalenv())
+  sys.source(file.path(root, "R", "curveSettings.R"), envir = env)
   sys.source(file.path(root, "R", "launcherSetup.R"), envir = env)
   sys.source(file.path(root, "R", "fire.R"), envir = env)
   env$.fire <- fire
   env$.planner <- planner
   env$.yieldSource <- yieldSource
+  env$.curves <- env$curveSettings(yieldSource, existingCurves, regenCurves)
   evalGlobalAssignments(env, "biomassCoreModule", root)
   findModules <- function(e) {
     if (!is.call(e)) return(NULL)
@@ -34,16 +38,18 @@ globalModuleList <- function(fire, planner, yieldSource = "landr") {
 }
 
 ## The `loadOrder` global.R gives simInit (its `initOrder`, kept to the run's modules), for a `.fire`,
-## `.planner` and `.yieldSource`
-globalLoadOrder <- function(fire, planner, yieldSource = "landr") {
+## `.planner` and `.yieldSource` (or `.existingCurves` and `.regenCurves`)
+globalLoadOrder <- function(fire, planner, yieldSource = NULL, existingCurves = NULL,
+                            regenCurves = NULL) {
   root <- testthat::test_path("..", "..")
   env <- new.env(parent = globalenv())
+  sys.source(file.path(root, "R", "curveSettings.R"), envir = env)
   sys.source(file.path(root, "R", "launcherSetup.R"), envir = env)
   sys.source(file.path(root, "R", "fire.R"), envir = env)
   for (e in parse(file.path(root, "global.R"), keep.source = FALSE))
     if (is.call(e) && identical(deparse(e[[1]]), "<-") && identical(deparse(e[[2]]), "initOrder"))
       eval(e, env)
-  ml <- globalModuleList(fire, planner, yieldSource)
+  ml <- globalModuleList(fire, planner, yieldSource, existingCurves, regenCurves)
   mods <- sub("^.*/([^/@]+)@.*$", "\\1", sub("/modules/", "/", ml))
   ## scfm's are "AllenLarocque/scfm@<sha>/modules/<module>"
   mods <- ifelse(grepl("/modules/", ml), sub("^.*/modules/", "", ml), mods)
@@ -55,6 +61,7 @@ globalLoadOrder <- function(fire, planner, yieldSource = "landr") {
 globalPackageList <- function(fire, planner) {
   root <- testthat::test_path("..", "..")
   env <- new.env(parent = globalenv())
+  sys.source(file.path(root, "R", "curveSettings.R"), envir = env)
   sys.source(file.path(root, "R", "launcherSetup.R"), envir = env)
   sys.source(file.path(root, "R", "fire.R"), envir = env)
   env$.fire <- fire
@@ -93,17 +100,21 @@ globalSetupOptions <- function() {
 }
 
 ## The `params` argument of global.R's setupProject() call, evaluated for a `.fire`, `.planner`,
-## `.unit`, `.volumeConversion` and `.volumeConversionCompare` (the other settings at global.R's
-## defaults) without running setupProject(), and kept to the run's modules as global.R keeps them
-## after setupProject()
-globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40",
+## `.unit`, `.volumeConversion`, `.volumeConversionCompare` and `.volumeRule` (the other settings at
+## global.R's defaults) without running setupProject(), and kept to the run's modules as global.R keeps
+## them after setupProject()
+globalParams <- function(fire, planner, yieldSource = NULL, unit = "TSA40",
                          volumeConversion = "boudewynSplit", volumeConversionCompare = character(0),
-                         fireApply = TRUE) {
+                         fireApply = TRUE, existingCurves = NULL, regenCurves = NULL,
+                         volumeRule = "leadFixed") {
   root <- testthat::test_path("..", "..")
   env <- new.env(parent = globalenv())
+  sys.source(file.path(root, "R", "curveSettings.R"), envir = env)
   sys.source(file.path(root, "R", "launcherSetup.R"), envir = env)
   sys.source(file.path(root, "R", "fire.R"), envir = env)
   list2env(list(.fire = fire, .planner = planner, .yieldSource = yieldSource, .unit = unit,
+                .curves = env$curveSettings(yieldSource, existingCurves, regenCurves),
+                .volumeRule = volumeRule,
                 .harvestType = "clearcut", .rotationAge = 100, .bcLevel = "ZONE", .thlbAge = 160L,
                 .thlbMethod = "matchArea", .standInventory = TRUE, .includeDeferrals = FALSE,
                 .prescription = NA_character_, .harvestAreaTarget = NA_real_, .seed = 1L,
@@ -124,7 +135,8 @@ globalParams <- function(fire, planner, yieldSource = "landr", unit = "TSA40",
     m <- findParams(e)
     if (!is.null(m)) {
       p <- eval(m, env)
-      mods <- sub("^.*/([^/@]+)@.*$", "\\1", globalModuleList(fire, planner, yieldSource))
+      mods <- sub("^.*/([^/@]+)@.*$", "\\1",
+                  globalModuleList(fire, planner, yieldSource, existingCurves, regenCurves))
       return(p[names(p) %in% c(".globals", mods)])
     }
   }

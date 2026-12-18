@@ -79,3 +79,6 @@
 [submodule "modules/yieldCurves_RSYC"]
 	path = modules/yieldCurves_RSYC
 	url = https://github.com/AllenLarocque/yieldCurves_RSYC
+[submodule "modules/yieldCurves_LandR"]
+	path = modules/yieldCurves_LandR
+	url = https://github.com/AllenLarocque/yieldCurves_LandR
