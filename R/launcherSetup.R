@@ -41,14 +41,15 @@ runOutputPath <- function(unit, harvestType, rotationAge, prescription, rep, roo
 ## curves, from the `.existingCurves` and `.regenCurves` settings (R/curveSettings.R,
 ## existingCurvesModule(); `yieldSource` is the old name of `existingCurves`): biomass_yieldTablesWS3
 ## (LandR's curves, "landrSingleSpecies", the default), yieldCurves_LandR (curves from Biomass_yieldTables'
-## bare-ground tables, "landrMixFromBareGround"), yieldCurves_FEMIC (FEMIC's curves and stand classifier,
+## bare-ground tables, "landrMixFromBareGround", or grown from the stands' cohorts, "landrFromCohorts"),
+## yieldCurves_FEMIC (FEMIC's curves and stand classifier,
 ## "femic") or yieldCurves_RSYC (RSYC's national curves and stand classifier, "rsyc"). Stops on any
 ## other value or pair.
 plannerModules <- function(planner, yieldSource = NULL, existingCurves = NULL, regenCurves = NULL) {
   switch(checkPlanner(planner),
          simple = "AllenLarocque/simpleHarvestPlanning@de3a1ac26d57f6b3fd26bbfea1a8776b8b448641",
          ws3 = c(existingCurvesModule(curveSettings(yieldSource, existingCurves, regenCurves)$existing),
-                 "AllenLarocque/biomass_ws3Harvest@c965f76004f54be00e6ba0b062433a6c1708dbac"))
+                 "AllenLarocque/biomass_ws3Harvest@61c5f0ef0305d8eac4d75d3c40a5e388b01593d9"))
 }
 
 ## The values `.yieldSource` takes (the old name of `.existingCurves`: "landr" is "landrSingleSpecies")
@@ -100,13 +101,12 @@ checkYieldSource <- function(yieldSource, planner, unit = NULL, modulePath = NUL
 }
 
 ## Stops on `.existingCurves` and `.regenCurves` (as curveSettings() resolves them) that the run cannot
-## honour: an unsupported pair, "landrFromCohorts" (not built yet), or curves other than
+## honour: an unsupported pair, or curves other than
 ## "landrSingleSpecies" with the simple planner (it reads no yield curves). "femic" is also checked as
 ## checkYieldSource() checks it (the unit's FEMIC curves, when `modulePath` is given). global.R calls it
 ## before setupProject() without the module path, and after it with the path.
 checkCurveSettings <- function(existing, regen, planner, unit = NULL, modulePath = NULL) {
   cs <- curveSettings(existingCurves = existing, regenCurves = regen)
-  if (cs$existing == "landrFromCohorts") existingCurvesModule(cs$existing)  # stops: not built yet
   if (cs$existing != "landrSingleSpecies" && checkPlanner(planner) != "ws3")
     stop(".existingCurves ", deparse(cs$existing), ' needs .planner = "ws3" (the simple planner reads no ',
          "yield curves), got ", deparse(planner), call. = FALSE)
@@ -164,8 +164,8 @@ landrCurveValues <- c("landrSingleSpecies", "landrMixFromBareGround", "landrFrom
 
 ## Stops on a conversion setting the run cannot honour: `.volumeConversion` must be one method name and
 ## `.volumeConversionCompare` a vector of method names (empty for none). `.volumeConversion` applies to
-## LandR's yield curves (.planner "ws3" with `.existingCurves` "landrSingleSpecies" or a bare-ground
-## value), `.volumeConversionCompare` to "landrSingleSpecies" only; with another planner or curve source
+## LandR's yield curves (.planner "ws3" with `.existingCurves` "landrSingleSpecies", "landrMixFromBareGround"
+## or "landrFromCohorts"), `.volumeConversionCompare` to "landrSingleSpecies" only; with another planner or curve source
 ## only the defaults (the default method, no comparison) are accepted, so a run is never labelled with a
 ## conversion it did not use. `yieldSource` takes either name (the old ones, "landr", or the new).
 checkVolumeConversion <- function(volumeConversion, volumeConversionCompare, planner, yieldSource) {
@@ -205,7 +205,7 @@ volumeRuleDefault <- "leadFixed"
 volumeRuleValues <- c("leadFixed", "leadEachAge", "perSpecies")
 
 ## Stops on a `.volumeRule` that is not one of "leadFixed" (default), "leadEachAge" or "perSpecies", and
-## on a non-default one with curves other than the bare-ground ones (biomass_yieldTablesWS3, FEMIC and
+## on a non-default one with curves other than yieldCurves_LandR's (bare-ground or from cohorts; biomass_yieldTablesWS3, FEMIC and
 ## RSYC have no such parameter, so the run would not be what its label says)
 checkVolumeRule <- function(volumeRule, planner, existingCurves) {
   if (length(volumeRule) != 1L || !is.character(volumeRule) || is.na(volumeRule) ||
@@ -215,7 +215,7 @@ checkVolumeRule <- function(volumeRule, planner, existingCurves) {
   existing <- asExistingCurves(existingCurves)
   if (volumeRule != volumeRuleDefault &&
       !(checkPlanner(planner) == "ws3" && existing %in% c("landrMixFromBareGround", "landrFromCohorts")))
-    stop(".volumeRule ", deparse(volumeRule), " applies to the bare-ground curves only (.planner \"ws3\" ",
+    stop(".volumeRule ", deparse(volumeRule), " applies to the bare-ground and from-cohorts curves only (.planner \"ws3\" ",
          'with .existingCurves "landrMixFromBareGround" or "landrFromCohorts"), got .planner ',
          deparse(planner), ", .existingCurves ", deparse(existing), call. = FALSE)
   invisible(TRUE)

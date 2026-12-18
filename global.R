@@ -42,15 +42,18 @@ checkPlanner(.planner)
 ## biomass_yieldTablesWS3, LandR's curves by species, site quality and ecoregion, with LandR's stand
 ## classes), "landrMixFromBareGround" (yieldCurves_LandR: Biomass_yieldTables' tables, every species set
 ## grown together from bare ground, with a stand class per species set and ecoregion; ws3 planner only),
-## "landrFromCohorts" (not built yet: the run stops), "femic" (yieldCurves_FEMIC: the BC planners' FEMIC
+## "landrFromCohorts" (yieldCurves_LandR: curves grown on from the stands' own cohorts at each plan; ws3
+## planner only, with .regenCurves "landrMixFromBareGround" or "landrMixHeadstart"), "femic" (yieldCurves_FEMIC: the BC planners' FEMIC
 ## curves of the unit, VDYP7 natural stands, with FEMIC's analysis units as stand classes; ws3 planner
 ## and units listed in its data/femicUnits.csv only) or "rsyc" (yieldCurves_RSYC: RSYC's national
 ## remote-sensing curves by ecodistrict and leading species, with those as stand classes; ws3 planner
 ## only, any unit).
 ## .regenCurves: the curves of regenerating stands. NA (default): clear-cut stands keep their own
 ## curve, as before. "landrMixFromBareGround" or "landrMixHeadstart" (curves where serotinous and
-## resprouting species grow alone for the first years): with the bare-ground curves only; the pairs
-## that need planting stop the run.
+## resprouting species grow alone for the first years): with the bare-ground curves or the from-cohorts
+## ones (which need one of them); the pairs that need planting stop the run. With "landrFromCohorts",
+## yieldCurves_LandR hands biomass_ws3Harvest a regenCurveMap (also with landrMixFromBareGround + landrMixHeadstart,
+## whose next plan puts a cut stand back on its plain curve), so clear-cut stands regenerate on these curves.
 ## .yieldSource ("landr", "femic", "rsyc") is the old name of .existingCurves ("landr" is
 ## "landrSingleSpecies"); setting both stops the run.
 if (!exists(".yieldSource")) .yieldSource <- NULL
@@ -75,6 +78,11 @@ checkVolumeConversion(.volumeConversion, .volumeConversionCompare, .planner, .cu
 ## manifest.
 if (!exists(".volumeRule")) .volumeRule <- volumeRuleDefault
 checkVolumeRule(.volumeRule, .planner, .curves$existing)
+## .existingCurves "landrFromCohorts": the most curves yieldCurves_LandR groups the grown pixel groups
+## into (its nCurveGroups; the ws3 model also holds the regenerated-stand curves). Recorded in the run
+## manifest; NA for other curves.
+if (!exists(".nCurveGroups")) .nCurveGroups <- nCurveGroupsDefault
+checkNCurveGroups(.nCurveGroups, .planner, .curves$existing)
 ## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the stored
 ## fits in the fireSense ledgers; needs its own package library and other vegetation pins, docs/fire.md). Burned cells become applied wildfire rows
 ## and lose their cohorts (disturbanceApply_LandR), then regenerate by LandR's serotiny and
@@ -272,8 +280,14 @@ out <- SpaDES.project::setupProject(
     ## leading species, species set and ecoregion (and, with .regenCurves "landrMixHeadstart", head-start
     ## curves for regenerating stands; Biomass_yieldTables' headstartYears, 5 by default, makes the tables).
     ## Not cached, as yieldCurves_FEMIC (its init returns functions: the classifier and fallbacks)
-    yieldCurves_LandR = list(.useCache = FALSE, existingCurves = .curves$existing, regenCurves = .curves$regen,
-                             volumeRule = .volumeRule, volumeConversion = .volumeConversion),
+    ## .existingCurves "landrFromCohorts": (ws3Horizon is left at 10 in both yieldCurves_LandR and
+    ## biomass_ws3Harvest, so the curves are grown as far as the plan looks; set it for both together.)
+    ## the pinned Biomass_core it grows the pixel groups with, and
+    ## the most curves it groups them into. Given to that value only: the bare-ground curves read neither
+    yieldCurves_LandR = c(list(.useCache = FALSE, existingCurves = .curves$existing, regenCurves = .curves$regen,
+                               volumeRule = .volumeRule, volumeConversion = .volumeConversion),
+                          if (identical(.curves$existing, "landrFromCohorts"))
+                            list(biomassCoreModule = biomassCoreModule, nCurveGroups = as.integer(.nCurveGroups))),
     biomass_ws3Harvest = list(.useCache = FALSE,
                               ws3BaseYear = as.integer(startYear), # ws3's period 0
                               curveSource = "yieldCurves",         # development types from standInventory$curveID, curves from the shared yieldCurves table
@@ -381,7 +395,9 @@ if (out$.planner == "ws3") {
 ## "femic") inits after Biomass_core (it reads pixelGroupMap and checks cohortData's species) and before
 ## standInventory_LandR, which uses the standClassifier it creates; absent with "landrSingleSpecies".
 ## yieldCurves_RSYC (.existingCurves "rsyc") takes the same place, for the same reasons (it reads
-## pixelGroupMap and species). yieldCurves_LandR (.existingCurves "landrMixFromBareGround") takes it too, after
+## pixelGroupMap and species). yieldCurves_LandR (.existingCurves "landrMixFromBareGround" or
+## "landrFromCohorts"; its fromCohorts event, priority 1, runs before standInventory_LandR's build, 2, and
+## biomass_ws3Harvest's plan, 2.25) takes it too, after
 ## Biomass_yieldTables (its tables) and harvestConstraints_BC, and for the same reasons: it reads
 ## cohortData and pixelGroupMap, and creates the standClassifier standInventory_LandR uses.
 initOrder <- c("localEcozones", "Biomass_speciesFactorial", "Biomass_speciesData", fireSenseDataPrepModules,
@@ -417,6 +433,8 @@ if (isTRUE(doRun)) {
                                                          out$.planner, .curves$existing))
   ## NA unless yieldCurves_LandR makes the curves
   runSettings$volumeRule <- manifestVolumeRule(.volumeRule, out$.planner, .curves$existing)
+  ## NA unless the curves are grown from the cohorts
+  runSettings$nCurveGroups <- manifestNCurveGroups(.nCurveGroups, out$.planner, .curves$existing)
   writeRunManifest(out$paths$outputPath, startYear = out$times$start, endYear = out$times$end,
                    settings = effectivePlannerSettings(runSettings, out$.planner))
   ## The seed is set after the module inits and before the first harvest: inits taken from the cache
