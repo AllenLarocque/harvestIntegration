@@ -7,8 +7,7 @@ source(testthat::test_path("..", "..", "R", "curveSettings.R"))
 source(testthat::test_path("..", "..", "R", "launcherSetup.R"))
 source(testthat::test_path("helper-moduleList.R"))
 
-landrMixPin <- "AllenLarocque/yieldCurves_LandR@f3a3f72ecc84bd6d01171accbae954f483957142"  # 0.2.0: both landrMixFromBareGround and landrFromCohorts
-oldLandrMixPin <- "AllenLarocque/yieldCurves_LandR@b6eebaffe5d359de1fb505666c84643304e2ad08"
+landrMixPin <- "AllenLarocque/yieldCurves_LandR@168c5b5cf38c13da6947092f639629a9422e8810"  # 0.2.2: both landrMixFromBareGround and landrFromCohorts
 ws3HarvestPin <- "AllenLarocque/biomass_ws3Harvest@61c5f0ef0305d8eac4d75d3c40a5e388b01593d9"  # 0.4.0: regenCurveMap
 oldWs3HarvestPin <- "AllenLarocque/biomass_ws3Harvest@c965f76004f54be00e6ba0b062433a6c1708dbac"
 oldConstraintsPin <- "AllenLarocque/harvestConstraints_BC@76fe3b50c3c9a7d8bd8d916ba7ab0a8d48616f0e"
@@ -114,7 +113,7 @@ test_that("checkVolumeRule(): leadFixed, leadEachAge or perSpecies; others only 
   expect_true(checkVolumeRule("leadFixed", "ws3", "landrSingleSpecies"))
   expect_true(checkVolumeRule("leadFixed", "simple", "landrSingleSpecies"))
   for (e in c("landrSingleSpecies", "femic", "rsyc"))
-    expect_error(checkVolumeRule("perSpecies", "ws3", e), "applies to the bare-ground curves", info = e)
+    expect_error(checkVolumeRule("perSpecies", "ws3", e), "applies to the bare-ground and from-cohorts curves", info = e)
   for (bad in list("lead", NA_character_, c("leadFixed", "perSpecies"), character(0), NULL, 1))
     expect_error(checkVolumeRule(bad, "ws3", "landrMixFromBareGround"), ".volumeRule must be one of")
 })
@@ -285,14 +284,14 @@ test_that("global.R sets .existingCurves, .regenCurves and .volumeRule before se
   expect_length(grep("manifestYieldSource\\(\\.curves\\$existing, out\\$\\.planner\\)", lines), 1)
   expect_length(grep("manifestVolumeRule\\(\\.volumeRule,", lines), 1)
   expect_length(grep("manifestNCurveGroups\\(\\.nCurveGroups,", lines), 1)
-  expect_length(grep("checkNCurveGroups\\(\\.nCurveGroups\\)", lines), 1)
+  expect_length(grep("checkNCurveGroups\\(\\.nCurveGroups, \\.planner, \\.curves\\$existing\\)", lines), 1)
 })
 
 test_that(".nCurveGroups is one positive whole number; the manifest records it with landrFromCohorts only", {
   expect_identical(nCurveGroupsDefault, 1000L)
   expect_true(checkNCurveGroups(1000L))
   expect_true(checkNCurveGroups(250))  # a whole double is fine
-  for (bad in list(0L, -5L, NA_integer_, c(10L, 20L), integer(0), NULL, "100", 2.5, TRUE))
+  for (bad in list(0L, -5L, NA_integer_, c(10L, 20L), integer(0), NULL, "100", 2.5, TRUE, 3e9))
     expect_error(checkNCurveGroups(bad), ".nCurveGroups must be a single positive whole number", info = deparse(bad))
   expect_identical(manifestNCurveGroups(500, "ws3", "landrFromCohorts"), 500L)
   expect_identical(manifestNCurveGroups(1000L, "ws3", "landrMixFromBareGround"), NA_integer_)

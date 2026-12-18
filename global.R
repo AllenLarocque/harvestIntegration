@@ -52,7 +52,8 @@ checkPlanner(.planner)
 ## curve, as before. "landrMixFromBareGround" or "landrMixHeadstart" (curves where serotinous and
 ## resprouting species grow alone for the first years): with the bare-ground curves or the from-cohorts
 ## ones (which need one of them); the pairs that need planting stop the run. With "landrFromCohorts",
-## yieldCurves_LandR hands biomass_ws3Harvest a regenCurveMap, so clear-cut stands regenerate on these curves.
+## yieldCurves_LandR hands biomass_ws3Harvest a regenCurveMap (also with landrMixFromBareGround + landrMixHeadstart,
+## whose next plan puts a cut stand back on its plain curve), so clear-cut stands regenerate on these curves.
 ## .yieldSource ("landr", "femic", "rsyc") is the old name of .existingCurves ("landr" is
 ## "landrSingleSpecies"); setting both stops the run.
 if (!exists(".yieldSource")) .yieldSource <- NULL
@@ -81,7 +82,6 @@ checkVolumeRule(.volumeRule, .planner, .curves$existing)
 ## into (its nCurveGroups; the ws3 model also holds the regenerated-stand curves). Recorded in the run
 ## manifest; NA for other curves.
 if (!exists(".nCurveGroups")) .nCurveGroups <- nCurveGroupsDefault
-checkNCurveGroups(.nCurveGroups)
 checkNCurveGroups(.nCurveGroups, .planner, .curves$existing)
 ## Fire (R/fire.R): "none" (no fire, as before), "scfm" or "fireSense" (predict only, from the stored
 ## fits in the fireSense ledgers; needs its own package library and other vegetation pins, docs/fire.md). Burned cells become applied wildfire rows
@@ -280,7 +280,9 @@ out <- SpaDES.project::setupProject(
     ## leading species, species set and ecoregion (and, with .regenCurves "landrMixHeadstart", head-start
     ## curves for regenerating stands; Biomass_yieldTables' headstartYears, 5 by default, makes the tables).
     ## Not cached, as yieldCurves_FEMIC (its init returns functions: the classifier and fallbacks)
-    ## .existingCurves "landrFromCohorts": the pinned Biomass_core it grows the pixel groups with, and
+    ## .existingCurves "landrFromCohorts": (ws3Horizon is left at 10 in both yieldCurves_LandR and
+    ## biomass_ws3Harvest, so the curves are grown as far as the plan looks; set it for both together.)
+    ## the pinned Biomass_core it grows the pixel groups with, and
     ## the most curves it groups them into. Given to that value only: the bare-ground curves read neither
     yieldCurves_LandR = c(list(.useCache = FALSE, existingCurves = .curves$existing, regenCurves = .curves$regen,
                                volumeRule = .volumeRule, volumeConversion = .volumeConversion),

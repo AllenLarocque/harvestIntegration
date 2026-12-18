@@ -77,9 +77,9 @@ curveSettings <- function(yieldSource = NULL, existingCurves = NULL, regenCurves
   list(existing = existing, regen = regen)
 }
 
-## The curve module of `.existingCurves`, pinned by commit. yieldCurves_LandR (0.2.0) makes both the
+## The curve module of `.existingCurves`, pinned by commit. yieldCurves_LandR (0.2.2) makes both the
 ## bare-ground and the from-cohorts curves, so one pin serves both.
-yieldCurvesLandrPin <- "AllenLarocque/yieldCurves_LandR@f3a3f72ecc84bd6d01171accbae954f483957142"
+yieldCurvesLandrPin <- "AllenLarocque/yieldCurves_LandR@168c5b5cf38c13da6947092f639629a9422e8810"
 existingCurvesModule <- function(existing) {
   switch(checkExistingCurvesValue(existing),
          landrSingleSpecies = "AllenLarocque/biomass_yieldTablesWS3@4fc32e6f9f2088f6bbe67400093542af0d4b3e2c",
@@ -113,7 +113,7 @@ nCurveGroupsDefault <- 1000L
 ## with a setting it did not use).
 checkNCurveGroups <- function(nCurveGroups, planner = NULL, existing = NULL) {
   if (length(nCurveGroups) != 1L || !is.numeric(nCurveGroups) || is.na(nCurveGroups) ||
-      nCurveGroups < 1 || nCurveGroups != round(nCurveGroups))
+      nCurveGroups < 1 || nCurveGroups != round(nCurveGroups) || nCurveGroups > .Machine$integer.max)
     stop(".nCurveGroups must be a single positive whole number, got ", deparse(nCurveGroups), call. = FALSE)
   if (!is.null(planner) && !is.null(existing) && !identical(as.integer(nCurveGroups), nCurveGroupsDefault) &&
       !(identical(planner, "ws3") && identical(existing, "landrFromCohorts")))
