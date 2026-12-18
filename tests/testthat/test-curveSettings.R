@@ -1,0 +1,233 @@
+## R/launcherSetup.R: curveSettings() and the settings .existingCurves and .regenCurves, which choose
+## the growth curves the ws3 planner plans on; global.R's module list, init order and parameters under
+## them.
+##   Rscript --no-init-file -e 'testthat::test_file("tests/testthat/test-curveSettings.R")'
+
+source(testthat::test_path("..", "..", "R", "curveSettings.R"))
+source(testthat::test_path("..", "..", "R", "launcherSetup.R"))
+source(testthat::test_path("helper-moduleList.R"))
+
+landrMixPin <- "AllenLarocque/yieldCurves_LandR@b6eebaffe5d359de1fb505666c84643304e2ad08"
+oldConstraintsPin <- "AllenLarocque/harvestConstraints_BC@76fe3b50c3c9a7d8bd8d916ba7ab0a8d48616f0e"
+newConstraintsPin <- "AllenLarocque/harvestConstraints_BC@69b557b131d17c4662cb5350a410a04c1514dc3a"
+
+test_that("curveSettings(): defaults, the old .yieldSource values as aliases, and the new settings", {
+  expect_identical(curveSettings(), list(existing = "landrSingleSpecies", regen = NA_character_))
+  expect_identical(curveSettings(yieldSource = "landr"), curveSettings())
+  expect_identical(curveSettings(yieldSource = "femic"), list(existing = "femic", regen = NA_character_))
+  expect_identical(curveSettings(yieldSource = "rsyc"), list(existing = "rsyc", regen = NA_character_))
+  expect_identical(curveSettings(existingCurves = "landrMixFromBareGround"),
+                   list(existing = "landrMixFromBareGround", regen = NA_character_))
+  expect_identical(curveSettings(existingCurves = "landrMixFromBareGround", regenCurves = "landrMixHeadstart"),
+                   list(existing = "landrMixFromBareGround", regen = "landrMixHeadstart"))
+  expect_identical(curveSettings(existingCurves = "landrFromCohorts", regenCurves = "landrMixFromBareGround"),
+                   list(existing = "landrFromCohorts", regen = "landrMixFromBareGround"))
+  expect_identical(curveSettings(existingCurves = "landrFromCohorts", regenCurves = "landrMixHeadstart")$regen,
+                   "landrMixHeadstart")
+  ## NA (a logical one too) and NULL are "no regeneration curves"
+  expect_identical(curveSettings(regenCurves = NA), curveSettings())
+  ## resolved values pass through again unchanged
+  r <- curveSettings(existingCurves = "landrMixFromBareGround", regenCurves = "landrMixHeadstart")
+  expect_identical(curveSettings(existingCurves = r$existing, regenCurves = r$regen), r)
+})
+
+test_that("curveSettings(): both .yieldSource and .existingCurves, unknown values and unsupported pairs stop", {
+  expect_error(curveSettings(yieldSource = "landr", existingCurves = "landrSingleSpecies"),
+               "either .yieldSource or .existingCurves")
+  expect_error(curveSettings(yieldSource = "femic", existingCurves = "femic"), "either .yieldSource or .existingCurves")
+  expect_error(curveSettings(yieldSource = "x"), ".yieldSource must be one of")
+  expect_error(curveSettings(existingCurves = "landr"), ".existingCurves must be one of")
+  expect_error(curveSettings(existingCurves = NA_character_), ".existingCurves must be one of")
+  expect_error(curveSettings(existingCurves = c("femic", "rsyc")), ".existingCurves must be one of")
+  expect_error(curveSettings(regenCurves = "femic"), ".regenCurves must be")
+  expect_error(curveSettings(regenCurves = c("landrMixHeadstart", NA)), ".regenCurves must be")
+  ## landrFromCohorts needs regeneration curves
+  expect_error(curveSettings(existingCurves = "landrFromCohorts"), ".regenCurves")
+  expect_error(curveSettings(existingCurves = "landrFromCohorts", regenCurves = NA), "needs .regenCurves")
+  ## the pairs that need planting
+  for (e in c("landrSingleSpecies", "femic", "rsyc")) for (r in c("landrMixFromBareGround", "landrMixHeadstart"))
+    expect_error(curveSettings(existingCurves = e, regenCurves = r), "planting", info = paste(e, r))
+  expect_error(curveSettings(existingCurves = "landrMixFromBareGround", regenCurves = "landrMixFromBareGround"),
+               "planting")
+})
+
+test_that("existingCurvesModule() gives each curve module, pinned by commit; landrFromCohorts is not built yet", {
+  expect_identical(existingCurvesModule("landrSingleSpecies"),
+                   "AllenLarocque/biomass_yieldTablesWS3@4fc32e6f9f2088f6bbe67400093542af0d4b3e2c")
+  expect_identical(existingCurvesModule("landrMixFromBareGround"), landrMixPin)
+  expect_identical(existingCurvesModule("femic"),
+                   "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce")
+  expect_identical(existingCurvesModule("rsyc"),
+                   "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
+  expect_error(existingCurvesModule("landrFromCohorts"), "not built yet")
+  expect_error(plannerModules("ws3", existingCurves = "landrFromCohorts", regenCurves = "landrMixHeadstart"),
+               "not built yet")
+  expect_error(existingCurvesModule("landr"), ".existingCurves must be")
+  expect_identical(plannerModules("ws3", existingCurves = "landrMixFromBareGround")[1], landrMixPin)
+  expect_identical(plannerModules("ws3", existingCurves = "landrMixFromBareGround"),
+                   plannerModules("ws3", existingCurves = "landrMixFromBareGround",
+                                  regenCurves = NA_character_))
+})
+
+test_that("checkCurveSettings(): the curves need the ws3 planner; landrFromCohorts stops until built", {
+  expect_true(checkCurveSettings("landrSingleSpecies", NA_character_, "simple"))
+  expect_true(checkCurveSettings("landrMixFromBareGround", NA_character_, "ws3"))
+  expect_true(checkCurveSettings("landrMixFromBareGround", "landrMixHeadstart", "ws3"))
+  expect_error(checkCurveSettings("landrMixFromBareGround", NA_character_, "simple"),
+               '.existingCurves "landrMixFromBareGround" needs .planner = "ws3"')
+  expect_error(checkCurveSettings("femic", NA_character_, "simple"), '.planner = "ws3"')
+  expect_error(checkCurveSettings("landrFromCohorts", "landrMixHeadstart", "ws3"), "not built yet")
+  expect_error(checkCurveSettings("landrFromCohorts", "landrMixHeadstart", "simple"), "not built yet|ws3")
+  ## femic: the unit must have FEMIC curves, as checkYieldSource() checks
+  expect_true(checkCurveSettings("femic", NA_character_, "ws3"))
+  expect_error(checkCurveSettings("femic", NA_character_, "ws3", "TSA40", modulePath = tempfile()),
+               "is the module checked out")
+})
+
+test_that(".volumeConversion applies to the LandR curves, .volumeConversionCompare to landrSingleSpecies only", {
+  for (e in c("landrSingleSpecies", "landrMixFromBareGround")) {
+    expect_true(checkVolumeConversion("boudewynInverse", character(0), "ws3", e))
+  }
+  expect_true(checkVolumeConversion("boudewynSplit", "boudewynInverse", "ws3", "landrSingleSpecies"))
+  expect_error(checkVolumeConversion("boudewynSplit", "boudewynInverse", "ws3", "landrMixFromBareGround"),
+               ".volumeConversionCompare applies to landrSingleSpecies")
+  expect_error(checkVolumeConversion("boudewynInverse", character(0), "ws3", "femic"), "LandR's yield curves only")
+  expect_error(checkVolumeConversion("boudewynInverse", character(0), "simple", "landrMixFromBareGround"),
+               "LandR's yield curves only")
+  expect_identical(manifestVolumeConversion("boudewynInverse", character(0), "ws3", "landrMixFromBareGround"),
+                   list(volumeConversion = "boudewynInverse", volumeConversionCompare = ""))
+  expect_identical(manifestVolumeConversion("boudewynInverse", character(0), "ws3", "landrSingleSpecies"),
+                   list(volumeConversion = "boudewynInverse", volumeConversionCompare = ""))
+})
+
+test_that("checkVolumeRule(): leadFixed, leadEachAge or perSpecies; others only with the bare-ground curves", {
+  expect_identical(volumeRuleDefault, "leadFixed")
+  for (v in c("leadFixed", "leadEachAge", "perSpecies"))
+    expect_true(checkVolumeRule(v, "ws3", "landrMixFromBareGround"), info = v)
+  expect_true(checkVolumeRule("leadFixed", "ws3", "landrSingleSpecies"))
+  expect_true(checkVolumeRule("leadFixed", "simple", "landrSingleSpecies"))
+  for (e in c("landrSingleSpecies", "femic", "rsyc"))
+    expect_error(checkVolumeRule("perSpecies", "ws3", e), "applies to the bare-ground curves", info = e)
+  for (bad in list("lead", NA_character_, c("leadFixed", "perSpecies"), character(0), NULL, 1))
+    expect_error(checkVolumeRule(bad, "ws3", "landrMixFromBareGround"), ".volumeRule must be one of")
+})
+
+test_that("the manifest records existingCurves and regenCurves; yieldSource keeps its old values", {
+  expect_identical(manifestYieldSource("landrSingleSpecies", "ws3"), "landr")
+  expect_identical(manifestYieldSource("landr", "ws3"), "landr")
+  expect_identical(manifestYieldSource("femic", "ws3"), "femic")
+  expect_identical(manifestYieldSource("rsyc", "ws3"), "rsyc")
+  expect_identical(manifestYieldSource("landrMixFromBareGround", "ws3"), NA_character_)
+  expect_identical(manifestYieldSource("landrFromCohorts", "ws3"), NA_character_)
+  expect_identical(manifestYieldSource("landrSingleSpecies", "simple"), NA_character_)
+  expect_identical(manifestCurves("landrMixFromBareGround", "landrMixHeadstart", "ws3"),
+                   list(existingCurves = "landrMixFromBareGround", regenCurves = "landrMixHeadstart"))
+  expect_identical(manifestCurves("landrSingleSpecies", NA_character_, "ws3"),
+                   list(existingCurves = "landrSingleSpecies", regenCurves = NA_character_))
+  expect_identical(manifestCurves("landrSingleSpecies", NA_character_, "simple"),
+                   list(existingCurves = NA_character_, regenCurves = NA_character_))
+  expect_identical(manifestVolumeRule("perSpecies", "ws3", "landrMixFromBareGround"), "perSpecies")
+  expect_identical(manifestVolumeRule("leadFixed", "ws3", "landrSingleSpecies"), NA_character_)
+  expect_identical(manifestVolumeRule("leadFixed", "simple", "landrMixFromBareGround"), NA_character_)
+})
+
+test_that("global.R: module list under .existingCurves and .regenCurves", {
+  for (fire in c("none", "scfm")) {
+    single <- globalModuleList(fire, "ws3")
+    mix <- globalModuleList(fire, "ws3", existingCurves = "landrMixFromBareGround")
+    yt <- grep("^AllenLarocque/biomass_yieldTablesWS3@", single)
+    expect_length(yt, 1)
+    expect_true(landrMixPin %in% mix)
+    expect_false(any(grepl("biomass_yieldTablesWS3", mix)))
+    expect_identical(mix[-yt], single[-yt])  # only the curve module differs, at the same place
+    expect_identical(mix[yt], landrMixPin)
+    expect_identical(globalModuleList(fire, "ws3", existingCurves = "landrMixFromBareGround",
+                                      regenCurves = "landrMixHeadstart"), mix)
+    ## Biomass_yieldTables is in every run
+    expect_true(any(grepl("^PredictiveEcology/Biomass_yieldTables@", mix)))
+    ## .yieldSource still works, and gives the same lists as .existingCurves
+    expect_identical(globalModuleList(fire, "ws3", yieldSource = "femic"),
+                     globalModuleList(fire, "ws3", existingCurves = "femic"))
+    expect_identical(globalModuleList(fire, "ws3", yieldSource = "landr"), single)
+    expect_error(globalModuleList(fire, "ws3", existingCurves = "landrFromCohorts", regenCurves = "landrMixHeadstart"),
+                 "not built yet")
+  }
+})
+
+test_that("global.R: yieldCurves_LandR inits after Biomass_yieldTables and harvestConstraints_BC, before standInventory_LandR", {
+  lo <- globalLoadOrder("none", "ws3", existingCurves = "landrMixFromBareGround")
+  expect_gt(match("yieldCurves_LandR", lo), match("Biomass_yieldTables", lo))
+  expect_gt(match("yieldCurves_LandR", lo), match("harvestConstraints_BC", lo))
+  expect_gt(match("yieldCurves_LandR", lo), match("Biomass_core", lo))
+  expect_lt(match("yieldCurves_LandR", lo), match("standInventory_LandR", lo))
+  expect_false("biomass_yieldTablesWS3" %in% lo)
+  ## the same order as with FEMIC's curves
+  expect_identical(sub("yieldCurves_LandR", "yieldCurves_FEMIC", lo, fixed = TRUE),
+                   globalLoadOrder("none", "ws3", existingCurves = "femic"))
+})
+
+test_that("global.R: parameters under .existingCurves; Biomass_yieldTables runs to 300 only with a landrMix curve", {
+  single <- globalParams("none", "ws3")
+  expect_identical(single$Biomass_yieldTables$maxAge, 160L)
+  expect_false("yieldCurves_LandR" %in% names(single))
+  for (e in c("femic", "rsyc"))
+    expect_identical(globalParams("none", "ws3", existingCurves = e)$Biomass_yieldTables$maxAge, 160L)
+  mix <- globalParams("none", "ws3", existingCurves = "landrMixFromBareGround")
+  expect_identical(mix$Biomass_yieldTables$maxAge, 300L)
+  expect_identical(mix$Biomass_yieldTables$moduleNameAndBranch, single$Biomass_yieldTables$moduleNameAndBranch)
+  expect_identical(globalParams("none", "ws3", existingCurves = "landrMixFromBareGround",
+                                regenCurves = "landrMixHeadstart")$Biomass_yieldTables$maxAge, 300L)
+  ## the THLB age stays what it was, whatever the tables' length
+  expect_identical(mix$harvestConstraints_BC, single$harvestConstraints_BC)
+  expect_identical(mix$yieldCurves_LandR,
+                   list(.useCache = FALSE, existingCurves = "landrMixFromBareGround",
+                        regenCurves = NA_character_, volumeRule = "leadFixed",
+                        volumeConversion = "boudewynSplit"))
+  expect_false("biomass_yieldTablesWS3" %in% names(mix))
+  common <- setdiff(names(mix), c("yieldCurves_LandR", "Biomass_yieldTables"))
+  expect_identical(mix[common], single[common])
+  ## settings go through
+  p <- globalParams("none", "ws3", existingCurves = "landrMixFromBareGround", regenCurves = "landrMixHeadstart",
+                    volumeConversion = "boudewynInverse", volumeRule = "perSpecies")
+  expect_identical(p$yieldCurves_LandR,
+                   list(.useCache = FALSE, existingCurves = "landrMixFromBareGround",
+                        regenCurves = "landrMixHeadstart", volumeRule = "perSpecies",
+                        volumeConversion = "boudewynInverse"))
+})
+
+test_that("global.R: at the defaults the module lists, init orders and parameters are allen-dev's, bar the harvestConstraints_BC pin", {
+  snap <- dget(testthat::test_path("fixtures", "defaultsSnapshot-1c5a103.R"))
+  expect_length(snap, 12)
+  for (k in names(snap)) {
+    key <- strsplit(k, " ")[[1]]
+    ## the snapshot was taken with .yieldSource "landr", "femic" or "rsyc"; the new names give the same
+    e <- c(landr = "landrSingleSpecies", femic = "femic", rsyc = "rsyc")[[key[3]]]
+    expected <- sub(oldConstraintsPin, newConstraintsPin, snap[[k]]$modules, fixed = TRUE)
+    expect_identical(sum(snap[[k]]$modules == oldConstraintsPin), 1L, info = k)
+    expect_identical(globalModuleList(key[1], key[2], existingCurves = e), expected, info = k)
+    expect_identical(globalModuleList(key[1], key[2], yieldSource = key[3]), expected, info = k)
+    expect_identical(globalLoadOrder(key[1], key[2], existingCurves = e), snap[[k]]$loadOrder, info = k)
+    expect_identical(globalParams(key[1], key[2], existingCurves = e), snap[[k]]$params, info = k)
+    expect_identical(globalParams(key[1], key[2], yieldSource = key[3]), snap[[k]]$params, info = k)
+  }
+  ## with no setting at all
+  expect_identical(globalModuleList("none", "ws3"),
+                   sub(oldConstraintsPin, newConstraintsPin, snap[["none ws3 landr"]]$modules, fixed = TRUE))
+  expect_identical(globalParams("none", "ws3"), snap[["none ws3 landr"]]$params)
+})
+
+test_that("global.R sets .existingCurves, .regenCurves and .volumeRule before setupProject() and records them", {
+  lines <- readLines(testthat::test_path("..", "..", "global.R"))
+  setup <- grep("SpaDES.project::setupProject\\(", lines)[1]
+  for (nm in c(".yieldSource", ".existingCurves", ".regenCurves", ".volumeRule")) {
+    i <- grep(paste0('^if \\(!exists\\("\\', nm, '"\\)\\)'), lines)
+    expect_length(i, 1)
+    expect_lt(i, setup)
+  }
+  cs <- grep("^\\.curves <- curveSettings\\(\\.yieldSource, \\.existingCurves, \\.regenCurves\\)", lines)
+  expect_length(cs, 1)
+  expect_lt(cs, setup)
+  expect_length(grep("manifestCurves\\(\\.curves\\$existing, \\.curves\\$regen,", lines), 1)
+  expect_length(grep("manifestYieldSource\\(\\.curves\\$existing, out\\$\\.planner\\)", lines), 1)
+  expect_length(grep("manifestVolumeRule\\(\\.volumeRule,", lines), 1)
+})

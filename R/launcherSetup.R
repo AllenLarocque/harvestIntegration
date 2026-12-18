@@ -38,25 +38,20 @@ runOutputPath <- function(unit, harvestType, rotationAge, prescription, rep, roo
 
 ## The harvest planner's modules, pinned by commit, for the `.planner` setting: "simple" is
 ## simpleHarvestPlanning; "ws3" is biomass_ws3Harvest (the ws3 plan, as planned rows) with its yield
-## curves, from the `.yieldSource` setting (checkYieldSource()): biomass_yieldTablesWS3 (LandR's
-## curves, "landr", the default), yieldCurves_FEMIC (FEMIC's curves and stand classifier, "femic") or
-## yieldCurves_RSYC (RSYC's national curves and stand classifier, "rsyc"). Stops on any other value.
-plannerModules <- function(planner, yieldSource = "landr") {
+## curves, from the `.existingCurves` and `.regenCurves` settings (R/curveSettings.R,
+## existingCurvesModule(); `yieldSource` is the old name of `existingCurves`): biomass_yieldTablesWS3
+## (LandR's curves, "landrSingleSpecies", the default), yieldCurves_LandR (curves from Biomass_yieldTables'
+## bare-ground tables, "landrMixFromBareGround"), yieldCurves_FEMIC (FEMIC's curves and stand classifier,
+## "femic") or yieldCurves_RSYC (RSYC's national curves and stand classifier, "rsyc"). Stops on any
+## other value or pair.
+plannerModules <- function(planner, yieldSource = NULL, existingCurves = NULL, regenCurves = NULL) {
   switch(checkPlanner(planner),
          simple = "AllenLarocque/simpleHarvestPlanning@de3a1ac26d57f6b3fd26bbfea1a8776b8b448641",
-         ws3 = c(yieldSourceModule(yieldSource),
+         ws3 = c(existingCurvesModule(curveSettings(yieldSource, existingCurves, regenCurves)$existing),
                  "AllenLarocque/biomass_ws3Harvest@c965f76004f54be00e6ba0b062433a6c1708dbac"))
 }
 
-## The yield-curve module of the ws3 planner, pinned by commit, for `.yieldSource`
-yieldSourceModule <- function(yieldSource) {
-  switch(checkYieldSourceValue(yieldSource),
-         landr = "AllenLarocque/biomass_yieldTablesWS3@4fc32e6f9f2088f6bbe67400093542af0d4b3e2c",
-         femic = "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce",
-         rsyc = "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
-}
-
-## The values `.yieldSource` takes
+## The values `.yieldSource` takes (the old name of `.existingCurves`: "landr" is "landrSingleSpecies")
 yieldSourceValues <- c("landr", "femic", "rsyc")
 
 checkYieldSourceValue <- function(yieldSource) {
@@ -64,6 +59,13 @@ checkYieldSourceValue <- function(yieldSource) {
     stop(".yieldSource must be one of ", paste0('"', yieldSourceValues, '"', collapse = ", "),
          ", got ", deparse(yieldSource), call. = FALSE)
   yieldSource
+}
+
+## An `.existingCurves` value from either name: a new value as it is, an old `.yieldSource` value
+## ("landr") as its new one; stops (as checkYieldSourceValue() does) on anything else
+asExistingCurves <- function(x) {
+  if (length(x) == 1L && !is.na(x) && x %in% existingCurvesValues) x
+  else unname(yieldSourceAliases[checkYieldSourceValue(x)])
 }
 
 ## The FEMIC unit (yieldCurves_FEMIC's femicUnit) of a `.unit`: the number of a Timber Supply Area
@@ -97,6 +99,21 @@ checkYieldSource <- function(yieldSource, planner, unit = NULL, modulePath = NUL
   invisible(TRUE)
 }
 
+## Stops on `.existingCurves` and `.regenCurves` (as curveSettings() resolves them) that the run cannot
+## honour: an unsupported pair, "landrFromCohorts" (not built yet), or curves other than
+## "landrSingleSpecies" with the simple planner (it reads no yield curves). "femic" is also checked as
+## checkYieldSource() checks it (the unit's FEMIC curves, when `modulePath` is given). global.R calls it
+## before setupProject() without the module path, and after it with the path.
+checkCurveSettings <- function(existing, regen, planner, unit = NULL, modulePath = NULL) {
+  cs <- curveSettings(existingCurves = existing, regenCurves = regen)
+  if (cs$existing == "landrFromCohorts") existingCurvesModule(cs$existing)  # stops: not built yet
+  if (cs$existing != "landrSingleSpecies" && checkPlanner(planner) != "ws3")
+    stop(".existingCurves ", deparse(cs$existing), ' needs .planner = "ws3" (the simple planner reads no ',
+         "yield curves), got ", deparse(planner), call. = FALSE)
+  if (cs$existing == "femic") checkYieldSource("femic", planner, unit, modulePath)
+  invisible(TRUE)
+}
+
 ## yieldCurves_FEMIC's unit list (data/femicUnits.csv) in the module path. The path may hold several
 ## folders (setupProject() adds a repository's nested module folder, e.g. modules/scfm/modules, when
 ## .fire = "scfm"): the module's folder is the first of file.path(modulePath, "yieldCurves_FEMIC")
@@ -114,24 +131,43 @@ femicUnitsFileOf <- function(modulePath, module = "yieldCurves_FEMIC") {
   f
 }
 
-## The manifest's yieldSource: the ws3 planner's curve source; NA for the simple planner, which reads
-## no yield curves (as rotationAgeUsed is NA for ws3, which does not use .rotationAge)
+## The manifest's yieldSource, the field older runs have: the ws3 planner's curve source as it was named
+## ("landr" for "landrSingleSpecies", "femic", "rsyc"); NA for the simple planner, which reads no yield
+## curves (as rotationAgeUsed is NA for ws3, which does not use .rotationAge), and for the bare-ground
+## curves, which `.yieldSource` never named. `yieldSource` takes either name. Analysis scripts that read
+## yieldSource read old runs unchanged; the fields existingCurves and regenCurves say what a run used.
 manifestYieldSource <- function(yieldSource, planner) {
-  if (checkPlanner(planner) == "ws3") checkYieldSourceValue(yieldSource) else NA_character_
+  existing <- asExistingCurves(yieldSource)
+  if (checkPlanner(planner) != "ws3") return(NA_character_)
+  old <- names(yieldSourceAliases)[match(existing, yieldSourceAliases)]
+  as.character(old)  # NA for the curves `.yieldSource` had no name for
 }
 
-## The biomass-to-merchantable-volume conversion of LandR's yield curves (biomass_yieldTablesWS3's
-## parameters volumeConversion and volumeConversionCompare): `.volumeConversion` is the method the
-## curves use, `.volumeConversionCompare` further methods whose curves the module writes to
-## yieldCurvesCompare for comparison (the plan does not use them). Method names are those of
-## biomassVolumeConversion::merchVolumeMethods(); the module checks them at init.
+## The manifest's existingCurves and regenCurves: the curves the ws3 planner plans on (NA, NA for the
+## simple planner, which reads no yield curves; regenCurves NA also means "no regeneration curves")
+manifestCurves <- function(existing, regen, planner) {
+  cs <- curveSettings(existingCurves = existing, regenCurves = regen)
+  if (checkPlanner(planner) != "ws3") return(list(existingCurves = NA_character_, regenCurves = NA_character_))
+  list(existingCurves = cs$existing, regenCurves = cs$regen)
+}
+
+## The biomass-to-merchantable-volume conversion of LandR's yield curves: `.volumeConversion` is the
+## method the curves use (biomass_yieldTablesWS3's and yieldCurves_LandR's parameter volumeConversion),
+## `.volumeConversionCompare` further methods whose curves biomass_yieldTablesWS3 writes to
+## yieldCurvesCompare for comparison (the plan does not use them; yieldCurves_LandR has no such
+## parameter). Method names are those of biomassVolumeConversion::merchVolumeMethods(); the module checks
+## them at init.
 volumeConversionDefault <- "boudewynSplit"
 
+## The curves of LandR's growth: every `.existingCurves` value but "femic" and "rsyc"
+landrCurveValues <- c("landrSingleSpecies", "landrMixFromBareGround", "landrFromCohorts")
+
 ## Stops on a conversion setting the run cannot honour: `.volumeConversion` must be one method name and
-## `.volumeConversionCompare` a vector of method names (empty for none); both apply to the curves of
-## biomass_yieldTablesWS3 only (.planner "ws3" with .yieldSource "landr"), so with another planner or
-## curve source they must stay at their defaults, and a run is never labelled with a conversion it
-## did not use.
+## `.volumeConversionCompare` a vector of method names (empty for none). `.volumeConversion` applies to
+## LandR's yield curves (.planner "ws3" with `.existingCurves` "landrSingleSpecies" or a bare-ground
+## value), `.volumeConversionCompare` to "landrSingleSpecies" only; with another planner or curve source
+## only the defaults (the default method, no comparison) are accepted, so a run is never labelled with a
+## conversion it did not use. `yieldSource` takes either name (the old ones, "landr", or the new).
 checkVolumeConversion <- function(volumeConversion, volumeConversionCompare, planner, yieldSource) {
   if (length(volumeConversion) != 1L || !is.character(volumeConversion) || is.na(volumeConversion) ||
       !nzchar(volumeConversion))
@@ -141,22 +177,55 @@ checkVolumeConversion <- function(volumeConversion, volumeConversionCompare, pla
       !all(nzchar(volumeConversionCompare)))
     stop(".volumeConversionCompare must be method names (biomassVolumeConversion::merchVolumeMethods()), ",
          "or character(0) for none, got ", deparse(volumeConversionCompare), call. = FALSE)
-  landrCurves <- checkPlanner(planner) == "ws3" && checkYieldSourceValue(yieldSource) == "landr"
+  existing <- asExistingCurves(yieldSource)
+  landrCurves <- checkPlanner(planner) == "ws3" && existing %in% landrCurveValues
   if (!landrCurves && (!identical(volumeConversion, volumeConversionDefault) ||
                        length(volumeConversionCompare)))
     stop(".volumeConversion and .volumeConversionCompare apply to LandR's yield curves only ",
-         '(.planner = "ws3" with .yieldSource = "landr"), got .planner ', deparse(planner),
-         ", .yieldSource ", deparse(yieldSource), call. = FALSE)
+         '(.planner = "ws3" with .existingCurves "landrSingleSpecies", "landrMixFromBareGround" or ',
+         '"landrFromCohorts"), got .planner ', deparse(planner), ", .existingCurves ", deparse(existing),
+         call. = FALSE)
+  if (existing != "landrSingleSpecies" && length(volumeConversionCompare))
+    stop(".volumeConversionCompare applies to landrSingleSpecies (biomass_yieldTablesWS3) only, got ",
+         ".existingCurves ", deparse(existing), call. = FALSE)
   invisible(TRUE)
 }
 
 ## The manifest's volumeConversion and volumeConversionCompare (the comparison methods as one string,
-## joined by ", ", "" for none): NA when the run has no LandR curves (another planner or curve source)
+## "" for none); NA, NA without LandR's curves
 manifestVolumeConversion <- function(volumeConversion, volumeConversionCompare, planner, yieldSource) {
-  if (checkPlanner(planner) != "ws3" || checkYieldSourceValue(yieldSource) != "landr")
+  if (checkPlanner(planner) != "ws3" || !asExistingCurves(yieldSource) %in% landrCurveValues)
     return(list(volumeConversion = NA_character_, volumeConversionCompare = NA_character_))
   list(volumeConversion = volumeConversion,
        volumeConversionCompare = paste(as.character(volumeConversionCompare), collapse = ", "))
+}
+
+## How yieldCurves_LandR turns a mixed stand's biomass into volume (its parameter volumeRule)
+volumeRuleDefault <- "leadFixed"
+volumeRuleValues <- c("leadFixed", "leadEachAge", "perSpecies")
+
+## Stops on a `.volumeRule` that is not one of "leadFixed" (default), "leadEachAge" or "perSpecies", and
+## on a non-default one with curves other than the bare-ground ones (biomass_yieldTablesWS3, FEMIC and
+## RSYC have no such parameter, so the run would not be what its label says)
+checkVolumeRule <- function(volumeRule, planner, existingCurves) {
+  if (length(volumeRule) != 1L || !is.character(volumeRule) || is.na(volumeRule) ||
+      !volumeRule %in% volumeRuleValues)
+    stop(".volumeRule must be one of ", paste0('"', volumeRuleValues, '"', collapse = ", "), ", got ",
+         deparse(volumeRule), call. = FALSE)
+  existing <- asExistingCurves(existingCurves)
+  if (volumeRule != volumeRuleDefault &&
+      !(checkPlanner(planner) == "ws3" && existing %in% c("landrMixFromBareGround", "landrFromCohorts")))
+    stop(".volumeRule ", deparse(volumeRule), " applies to the bare-ground curves only (.planner \"ws3\" ",
+         'with .existingCurves "landrMixFromBareGround" or "landrFromCohorts"), got .planner ',
+         deparse(planner), ", .existingCurves ", deparse(existing), call. = FALSE)
+  invisible(TRUE)
+}
+
+## The manifest's volumeRule: the rule when yieldCurves_LandR makes the curves, NA otherwise
+manifestVolumeRule <- function(volumeRule, planner, existingCurves) {
+  if (checkPlanner(planner) == "ws3" &&
+      asExistingCurves(existingCurves) %in% c("landrMixFromBareGround", "landrFromCohorts"))
+    volumeRule else NA_character_
 }
 
 ## The planner's first event of the simulation years, as spades(events = list(.stopBefore = ))

@@ -2,6 +2,7 @@
 ## project name is "harvestIntegration" whatever the checkout folder is called.
 ##   Rscript --no-init-file -e 'testthat::test_file("tests/testthat/test-launcherSetup.R")'
 
+source(testthat::test_path("..", "..", "R", "curveSettings.R"))
 source(testthat::test_path("..", "..", "R", "launcherSetup.R"))
 
 test_that("launcherProjectLibrary() uses the project name, not the checkout folder name", {
@@ -33,7 +34,8 @@ test_that("the planner pins match the submodule gitlinks in modules/", {
   root <- normalizePath(testthat::test_path("..", ".."))
   skip_if_not(dir.exists(file.path(root, ".git")) || file.exists(file.path(root, ".git")), "not a git checkout")
   pins <- unique(c(plannerModules("simple"), plannerModules("ws3"), plannerModules("ws3", "femic"),
-                   plannerModules("ws3", "rsyc")))
+                   plannerModules("ws3", "rsyc"), plannerModules("ws3", existingCurves = "landrMixFromBareGround"),
+                   "AllenLarocque/harvestConstraints_BC@69b557b131d17c4662cb5350a410a04c1514dc3a"))
   for (pin in pins) {
     mod <- sub("^[^/]+/([^@]+)@.*$", "\\1", pin)
     sha <- sub("^.*@", "", pin)
@@ -180,15 +182,15 @@ test_that("the manifest's volumeConversion and volumeConversionCompare: one valu
   expect_identical(readRunManifest(tmp)$volumeConversion, "NA")
 })
 
-test_that("global.R sets and checks the volume conversion before setupProject() and passes it to biomass_yieldTablesWS3", {
+test_that("global.R sets and checks the volume conversion before setupProject() and passes it to the LandR curve modules", {
   lines <- readLines(testthat::test_path("..", "..", "global.R"))
   setup <- grep("SpaDES.project::setupProject\\(", lines)[1]
-  ys <- grep('^if \\(!exists\\("\\.yieldSource"\\)\\)', lines)
+  ys <- grep('^\\.curves <- curveSettings\\(', lines)
   vc <- grep('^if \\(!exists\\("\\.volumeConversion"\\)\\) \\.volumeConversion <- volumeConversionDefault$', lines)
   vcc <- grep('^if \\(!exists\\("\\.volumeConversionCompare"\\)\\) \\.volumeConversionCompare <- character\\(0\\)$', lines)
-  chk <- grep("^checkVolumeConversion\\(\\.volumeConversion, \\.volumeConversionCompare, \\.planner, \\.yieldSource\\)$", lines)
+  chk <- grep("^checkVolumeConversion\\(\\.volumeConversion, \\.volumeConversionCompare, \\.planner, \\.curves\\$existing\\)$", lines)
   for (i in list(vc, vcc, chk)) expect_length(i, 1)
-  expect_lt(ys, vc)  # after .yieldSource, which the check reads
+  expect_lt(ys, vc)  # after the curve settings, which the check reads
   expect_lt(vc, chk)
   expect_lt(vcc, chk)
   expect_lt(chk, setup)
@@ -236,20 +238,20 @@ test_that("global.R saves yieldCurves and yieldCurvesCompare at each plan only w
                    c("yieldCurves", "yieldCurvesCompare"))
 })
 
-test_that("global.R checks .yieldSource before setupProject() and the FEMIC unit after it", {
+test_that("global.R checks the curve settings before setupProject() and the FEMIC unit after it", {
   lines <- readLines(testthat::test_path("..", "..", "global.R"))
   setup <- grep("SpaDES.project::setupProject\\(", lines)[1]
-  early <- grep("^checkYieldSource\\(\\.yieldSource, \\.planner\\)$", lines)
+  early <- grep("^checkCurveSettings\\(\\.curves\\$existing, \\.curves\\$regen, \\.planner\\)$", lines)
   expect_length(early, 1)
   expect_lt(early, setup)
-  expect_lt(grep('^if \\(!exists\\("\\.yieldSource"\\)\\) \\.yieldSource <- "landr"$', lines), early)
-  late <- grep("^checkYieldSource\\(\\.yieldSource, out\\$\\.planner, out\\$\\.unit,", lines)
+  expect_lt(grep('^\\.curves <- curveSettings\\(', lines), early)
+  late <- grep("^checkCurveSettings\\(\\.curves\\$existing, \\.curves\\$regen, out\\$\\.planner, out\\$\\.unit,", lines)
   expect_length(late, 1)
   expect_gt(late, setup)
   expect_lt(late, grep("simInit2\\(", lines)[1])
   expect_match(lines[late], "modulePath = out$paths$modulePath)", fixed = TRUE)
   ## the manifest records it
-  expect_length(grep("^  runSettings\\$yieldSource <- manifestYieldSource\\(\\.yieldSource, out\\$\\.planner\\)", lines), 1)
+  expect_length(grep("^  runSettings\\$yieldSource <- manifestYieldSource\\(\\.curves\\$existing, out\\$\\.planner\\)", lines), 1)
 })
 
 test_that("global.R's module list, init order and parameters under each .yieldSource", {
