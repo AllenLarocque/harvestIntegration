@@ -9,7 +9,7 @@
 ##   "landrMixFromBareGround" yieldCurves_LandR: Biomass_yieldTables' tables, every species set grown
 ##                            together from bare ground
 ##   "landrFromCohorts"       yieldCurves_LandR, curves grown on from the stands' own cohorts at each ws3
-##                            plan (Biomass_core run on every pixel group; `.nCurveGroups` curves at most)
+##                            plan (Biomass_core run on every pixel group; about `.nCurveGroups` curves)
 ##   "femic"                  yieldCurves_FEMIC (what `.yieldSource` "femic" gave)
 ##   "rsyc"                   yieldCurves_RSYC (what `.yieldSource` "rsyc" gave)
 ## `.regenCurves`: how the curves of regenerating (clear-cut) stands are made.
@@ -77,7 +77,7 @@ curveSettings <- function(yieldSource = NULL, existingCurves = NULL, regenCurves
   list(existing = existing, regen = regen)
 }
 
-## The curve module of `.existingCurves`, pinned by commit. yieldCurves_LandR (0.2.2) makes both the
+## The curve module of `.existingCurves`, pinned by commit. yieldCurves_LandR (0.3.0) makes both the
 ## bare-ground and the from-cohorts curves, so one pin serves both.
 yieldCurvesLandrPin <- "AllenLarocque/yieldCurves_LandR@31da25848885b408ad1728b7dc08b66268fa82f1"
 existingCurvesModule <- function(existing) {
@@ -103,9 +103,9 @@ yieldTablesMaxAge <- function(existing, regen, thlbAge) {
   if (usesLandrMix(existing, regen)) max(300L, as.integer(thlbAge)) else thlbAge
 }
 
-## `.nCurveGroups`: the most curves yieldCurves_LandR groups the grown pixel groups into with
-## `.existingCurves` "landrFromCohorts" (its parameter nCurveGroups); the ws3 model also holds the
-## regenerated-stand curves, so it is the size of the plan's model
+## `.nCurveGroups`: the number of curves yieldCurves_LandR groups the grown pixel groups into with
+## `.existingCurves` "landrFromCohorts" (its parameter nCurveGroups), a target: raised to the number of
+## strata when a plan has more (with a warning); the ws3 model also holds the regenerated-stand curves
 nCurveGroupsDefault <- 1000L
 
 ## Stops unless `nCurveGroups` is one positive whole number. With `planner` and `existing` given, also

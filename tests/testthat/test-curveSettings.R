@@ -263,6 +263,7 @@ test_that("global.R: at the defaults the module lists, init orders and parameter
     expected <- allowedPinChanges(snap[[k]]$modules)
     expect_identical(sum(snap[[k]]$modules == oldConstraintsPin), 1L, info = k)
     expect_identical(sum(snap[[k]]$modules == oldWs3HarvestPin), as.integer(key[2] == "ws3"), info = k)
+    expect_identical(sum(snap[[k]]$modules == oldWs3TablesPin), as.integer(key[2] == "ws3" && key[3] == "landr"), info = k)
     expect_identical(globalModuleList(key[1], key[2], existingCurves = e), expected, info = k)
     expect_identical(globalModuleList(key[1], key[2], yieldSource = key[3]), expected, info = k)
     expect_identical(globalLoadOrder(key[1], key[2], existingCurves = e), snap[[k]]$loadOrder, info = k)
