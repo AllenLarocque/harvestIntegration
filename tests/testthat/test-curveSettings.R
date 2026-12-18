@@ -7,7 +7,10 @@ source(testthat::test_path("..", "..", "R", "curveSettings.R"))
 source(testthat::test_path("..", "..", "R", "launcherSetup.R"))
 source(testthat::test_path("helper-moduleList.R"))
 
-landrMixPin <- "AllenLarocque/yieldCurves_LandR@b6eebaffe5d359de1fb505666c84643304e2ad08"
+landrMixPin <- "AllenLarocque/yieldCurves_LandR@f3a3f72ecc84bd6d01171accbae954f483957142"  # 0.2.0: both landrMixFromBareGround and landrFromCohorts
+oldLandrMixPin <- "AllenLarocque/yieldCurves_LandR@b6eebaffe5d359de1fb505666c84643304e2ad08"
+ws3HarvestPin <- "AllenLarocque/biomass_ws3Harvest@61c5f0ef0305d8eac4d75d3c40a5e388b01593d9"  # 0.4.0: regenCurveMap
+oldWs3HarvestPin <- "AllenLarocque/biomass_ws3Harvest@c965f76004f54be00e6ba0b062433a6c1708dbac"
 oldConstraintsPin <- "AllenLarocque/harvestConstraints_BC@76fe3b50c3c9a7d8bd8d916ba7ab0a8d48616f0e"
 newConstraintsPin <- "AllenLarocque/harvestConstraints_BC@69b557b131d17c4662cb5350a410a04c1514dc3a"
 
@@ -51,7 +54,7 @@ test_that("curveSettings(): both .yieldSource and .existingCurves, unknown value
                "planting")
 })
 
-test_that("existingCurvesModule() gives each curve module, pinned by commit; landrFromCohorts is not built yet", {
+test_that("existingCurvesModule() gives each curve module, pinned by commit; landrFromCohorts is yieldCurves_LandR too", {
   expect_identical(existingCurvesModule("landrSingleSpecies"),
                    "AllenLarocque/biomass_yieldTablesWS3@4fc32e6f9f2088f6bbe67400093542af0d4b3e2c")
   expect_identical(existingCurvesModule("landrMixFromBareGround"), landrMixPin)
@@ -59,9 +62,10 @@ test_that("existingCurvesModule() gives each curve module, pinned by commit; lan
                    "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce")
   expect_identical(existingCurvesModule("rsyc"),
                    "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
-  expect_error(existingCurvesModule("landrFromCohorts"), "not built yet")
-  expect_error(plannerModules("ws3", existingCurves = "landrFromCohorts", regenCurves = "landrMixHeadstart"),
-               "not built yet")
+  expect_identical(existingCurvesModule("landrFromCohorts"), landrMixPin)
+  expect_identical(plannerModules("ws3", existingCurves = "landrFromCohorts", regenCurves = "landrMixHeadstart"),
+                   c(landrMixPin, ws3HarvestPin))
+  expect_identical(plannerModules("ws3")[2], ws3HarvestPin)
   expect_error(existingCurvesModule("landr"), ".existingCurves must be")
   expect_identical(plannerModules("ws3", existingCurves = "landrMixFromBareGround")[1], landrMixPin)
   expect_identical(plannerModules("ws3", existingCurves = "landrMixFromBareGround"),
@@ -69,15 +73,18 @@ test_that("existingCurvesModule() gives each curve module, pinned by commit; lan
                                   regenCurves = NA_character_))
 })
 
-test_that("checkCurveSettings(): the curves need the ws3 planner; landrFromCohorts stops until built", {
+test_that("checkCurveSettings(): the curves need the ws3 planner", {
   expect_true(checkCurveSettings("landrSingleSpecies", NA_character_, "simple"))
   expect_true(checkCurveSettings("landrMixFromBareGround", NA_character_, "ws3"))
   expect_true(checkCurveSettings("landrMixFromBareGround", "landrMixHeadstart", "ws3"))
   expect_error(checkCurveSettings("landrMixFromBareGround", NA_character_, "simple"),
                '.existingCurves "landrMixFromBareGround" needs .planner = "ws3"')
   expect_error(checkCurveSettings("femic", NA_character_, "simple"), '.planner = "ws3"')
-  expect_error(checkCurveSettings("landrFromCohorts", "landrMixHeadstart", "ws3"), "not built yet")
-  expect_error(checkCurveSettings("landrFromCohorts", "landrMixHeadstart", "simple"), "not built yet|ws3")
+  expect_true(checkCurveSettings("landrFromCohorts", "landrMixFromBareGround", "ws3"))
+  expect_true(checkCurveSettings("landrFromCohorts", "landrMixHeadstart", "ws3"))
+  expect_error(checkCurveSettings("landrFromCohorts", "landrMixHeadstart", "simple"),
+               '.existingCurves "landrFromCohorts" needs .planner = "ws3"')
+  expect_error(checkCurveSettings("landrFromCohorts", NA_character_, "ws3"), "needs .regenCurves")
   ## femic: the unit must have FEMIC curves, as checkYieldSource() checks
   expect_true(checkCurveSettings("femic", NA_character_, "ws3"))
   expect_error(checkCurveSettings("femic", NA_character_, "ws3", "TSA40", modulePath = tempfile()),
@@ -149,8 +156,11 @@ test_that("global.R: module list under .existingCurves and .regenCurves", {
     expect_identical(globalModuleList(fire, "ws3", yieldSource = "femic"),
                      globalModuleList(fire, "ws3", existingCurves = "femic"))
     expect_identical(globalModuleList(fire, "ws3", yieldSource = "landr"), single)
-    expect_error(globalModuleList(fire, "ws3", existingCurves = "landrFromCohorts", regenCurves = "landrMixHeadstart"),
-                 "not built yet")
+    ## landrFromCohorts: the same module as the bare-ground curves, in the same place
+    for (r in c("landrMixFromBareGround", "landrMixHeadstart"))
+      expect_identical(globalModuleList(fire, "ws3", existingCurves = "landrFromCohorts", regenCurves = r), mix,
+                       info = r)
+    expect_identical(mix[grep("biomass_ws3Harvest", mix)], ws3HarvestPin)
   }
 })
 
@@ -195,15 +205,60 @@ test_that("global.R: parameters under .existingCurves; Biomass_yieldTables runs 
                         volumeConversion = "boudewynInverse"))
 })
 
-test_that("global.R: at the defaults the module lists, init orders and parameters are allen-dev's, bar the harvestConstraints_BC pin", {
+test_that("global.R: landrFromCohorts gives yieldCurves_LandR the Biomass_core pin and nCurveGroups; maxAge 300", {
+  for (r in c("landrMixFromBareGround", "landrMixHeadstart")) {
+    p <- globalParams("none", "ws3", existingCurves = "landrFromCohorts", regenCurves = r)
+    expect_identical(p$Biomass_yieldTables$maxAge, 300L, info = r)
+    expect_identical(p$yieldCurves_LandR,
+                     list(.useCache = FALSE, existingCurves = "landrFromCohorts", regenCurves = r,
+                          volumeRule = "leadFixed", volumeConversion = "boudewynSplit",
+                          biomassCoreModule = p$Biomass_yieldTables$moduleNameAndBranch,
+                          nCurveGroups = 1000L), info = r)
+    ## the ws3 plan reads the curve table (and so regenCurveMap), after the inventory
+    expect_identical(p$biomass_ws3Harvest$curveSource, "yieldCurves")
+    expect_identical(p$biomass_ws3Harvest$planPriority, 2.25)
+    expect_identical(p$.globals$ws3PeriodLength, 10L)
+  }
+  p <- globalParams("none", "ws3", existingCurves = "landrFromCohorts", regenCurves = "landrMixHeadstart",
+                    nCurveGroups = 500L, volumeRule = "perSpecies")
+  expect_identical(p$yieldCurves_LandR$nCurveGroups, 500L)
+  expect_identical(p$yieldCurves_LandR$volumeRule, "perSpecies")
+  ## the bare-ground curves do not get the from-cohorts parameters
+  expect_false(any(c("nCurveGroups", "biomassCoreModule") %in%
+                     names(globalParams("none", "ws3", existingCurves = "landrMixFromBareGround")$yieldCurves_LandR)))
+  ## the other modules' parameters are those of the bare-ground curves
+  m <- globalParams("none", "ws3", existingCurves = "landrMixFromBareGround", regenCurves = "landrMixHeadstart")
+  common <- setdiff(names(m), "yieldCurves_LandR")
+  expect_identical(p[common], m[common])
+})
+
+test_that("yieldCurves_LandR's init order check passes with global.R's settings", {
+  ## checkFromCohortsSchedule() (yieldCurves_LandR 0.2.0): ageClassWidth (10) a multiple of the shared
+  ## ws3PeriodLength, equal to biomass_ws3Harvest's, and fromCohorts (1) < inventoryPriority < planPriority
+  p <- globalParams("none", "ws3", existingCurves = "landrFromCohorts", regenCurves = "landrMixHeadstart")
+  expect_identical(p$.globals$ws3PeriodLength, 10L)           # read by both modules; ageClassWidth is 10 (its default)
+  expect_null(p$biomass_ws3Harvest$ws3PeriodLength)
+  expect_null(p$standInventory_LandR$inventoryPriority)       # the module's default, 2
+  expect_gt(p$biomass_ws3Harvest$planPriority, 2)
+  expect_lt(p$biomass_ws3Harvest$planPriority, p$biomass_ws3Harvest$harvestPriority)
+})
+
+## The pins that differ from the snapshot's, by design: harvestConstraints_BC (reads the tables only up to
+## thlbAge) and biomass_ws3Harvest 0.4.0 (an optional input regenCurveMap; NULL, as at the defaults, is no
+## change: its seeded-plan tests give byte-identical plans)
+allowedPinChanges <- function(modules)
+  sub(oldWs3HarvestPin, ws3HarvestPin, sub(oldConstraintsPin, newConstraintsPin, modules, fixed = TRUE), fixed = TRUE)
+
+test_that("global.R: at the defaults the module lists, init orders and parameters are allen-dev's, bar the harvestConstraints_BC and biomass_ws3Harvest pins", {
   snap <- dget(testthat::test_path("fixtures", "defaultsSnapshot-1c5a103.R"))
   expect_length(snap, 12)
   for (k in names(snap)) {
     key <- strsplit(k, " ")[[1]]
     ## the snapshot was taken with .yieldSource "landr", "femic" or "rsyc"; the new names give the same
     e <- c(landr = "landrSingleSpecies", femic = "femic", rsyc = "rsyc")[[key[3]]]
-    expected <- sub(oldConstraintsPin, newConstraintsPin, snap[[k]]$modules, fixed = TRUE)
+    expected <- allowedPinChanges(snap[[k]]$modules)
     expect_identical(sum(snap[[k]]$modules == oldConstraintsPin), 1L, info = k)
+    expect_identical(sum(snap[[k]]$modules == oldWs3HarvestPin), as.integer(key[2] == "ws3"), info = k)
     expect_identical(globalModuleList(key[1], key[2], existingCurves = e), expected, info = k)
     expect_identical(globalModuleList(key[1], key[2], yieldSource = key[3]), expected, info = k)
     expect_identical(globalLoadOrder(key[1], key[2], existingCurves = e), snap[[k]]$loadOrder, info = k)
@@ -211,15 +266,14 @@ test_that("global.R: at the defaults the module lists, init orders and parameter
     expect_identical(globalParams(key[1], key[2], yieldSource = key[3]), snap[[k]]$params, info = k)
   }
   ## with no setting at all
-  expect_identical(globalModuleList("none", "ws3"),
-                   sub(oldConstraintsPin, newConstraintsPin, snap[["none ws3 landr"]]$modules, fixed = TRUE))
+  expect_identical(globalModuleList("none", "ws3"), allowedPinChanges(snap[["none ws3 landr"]]$modules))
   expect_identical(globalParams("none", "ws3"), snap[["none ws3 landr"]]$params)
 })
 
 test_that("global.R sets .existingCurves, .regenCurves and .volumeRule before setupProject() and records them", {
   lines <- readLines(testthat::test_path("..", "..", "global.R"))
   setup <- grep("SpaDES.project::setupProject\\(", lines)[1]
-  for (nm in c(".yieldSource", ".existingCurves", ".regenCurves", ".volumeRule")) {
+  for (nm in c(".yieldSource", ".existingCurves", ".regenCurves", ".volumeRule", ".nCurveGroups")) {
     i <- grep(paste0('^if \\(!exists\\("\\', nm, '"\\)\\)'), lines)
     expect_length(i, 1)
     expect_lt(i, setup)
@@ -230,4 +284,23 @@ test_that("global.R sets .existingCurves, .regenCurves and .volumeRule before se
   expect_length(grep("manifestCurves\\(\\.curves\\$existing, \\.curves\\$regen,", lines), 1)
   expect_length(grep("manifestYieldSource\\(\\.curves\\$existing, out\\$\\.planner\\)", lines), 1)
   expect_length(grep("manifestVolumeRule\\(\\.volumeRule,", lines), 1)
+  expect_length(grep("manifestNCurveGroups\\(\\.nCurveGroups,", lines), 1)
+  expect_length(grep("checkNCurveGroups\\(\\.nCurveGroups\\)", lines), 1)
+})
+
+test_that(".nCurveGroups is one positive whole number; the manifest records it with landrFromCohorts only", {
+  expect_identical(nCurveGroupsDefault, 1000L)
+  expect_true(checkNCurveGroups(1000L))
+  expect_true(checkNCurveGroups(250))  # a whole double is fine
+  for (bad in list(0L, -5L, NA_integer_, c(10L, 20L), integer(0), NULL, "100", 2.5, TRUE))
+    expect_error(checkNCurveGroups(bad), ".nCurveGroups must be a single positive whole number", info = deparse(bad))
+  expect_identical(manifestNCurveGroups(500, "ws3", "landrFromCohorts"), 500L)
+  expect_identical(manifestNCurveGroups(1000L, "ws3", "landrMixFromBareGround"), NA_integer_)
+  expect_identical(manifestNCurveGroups(1000L, "ws3", "landrSingleSpecies"), NA_integer_)
+  expect_identical(manifestNCurveGroups(1000L, "simple", "landrFromCohorts"), NA_integer_)
+  ## a non-default value with other curves would label a run with a setting it did not use
+  expect_error(checkNCurveGroups(500L, "ws3", "landrMixFromBareGround"), "applies to .existingCurves \"landrFromCohorts\"")
+  expect_error(checkNCurveGroups(500L, "simple", "landrSingleSpecies"), "applies to .existingCurves")
+  expect_true(checkNCurveGroups(500L, "ws3", "landrFromCohorts"))
+  expect_true(checkNCurveGroups(1000L, "ws3", "femic"))
 })

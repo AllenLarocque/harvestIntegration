@@ -77,9 +77,10 @@ The settings are the `defaultDots` in `global.R`:
 | `.prescription` | `NA` | regeneration prescription of harvested pixels (`NA` = `"natural"`) |
 | `.planner` | `"simple"` | harvest planner: `"simple"` (`simpleHarvestPlanning`) or `"ws3"` (`biomass_ws3Harvest` with `biomass_yieldTablesWS3`); set near the top of `global.R`, not in `defaultDots`, because the module list depends on it |
 | `.existingCurves` | `"landrSingleSpecies"` | the curves the ws3 planner plans existing stands on: `"landrSingleSpecies"` (`biomass_yieldTablesWS3`, LandR's curves, one species per stand class; what `.yieldSource = "landr"` gave), `"landrMixFromBareGround"` (`yieldCurves_LandR`: every species set grown together from bare ground, see [LandR curves from bare ground](#landr-curves-from-bare-ground)), `"landrFromCohorts"` (not built yet: the run stops), `"femic"` (`yieldCurves_FEMIC`; see [FEMIC yield curves](#femic-yield-curves)) or `"rsyc"` (`yieldCurves_RSYC`; see [RSYC yield curves](#rsyc-yield-curves)). Every value but `"landrSingleSpecies"` needs `.planner = "ws3"`; `"femic"` needs a unit listed in the module's `data/femicUnits.csv` (TSA 40 for now). Recorded in the run manifest (`existingCurves`, `NA` for the simple planner); set near the top of `global.R`, as `.planner` is |
-| `.regenCurves` | `NA` | the curves of regenerating stands: `NA` (clear-cut stands keep their own curve, as before), `"landrMixFromBareGround"` or `"landrMixHeadstart"` (curves where serotinous and resprouting species grow alone for the first years). Supported pairs: `"landrSingleSpecies"`, `"femic"` and `"rsyc"` with `NA`; `"landrMixFromBareGround"` with `NA` or `"landrMixHeadstart"`; `"landrFromCohorts"` with `"landrMixFromBareGround"` or `"landrMixHeadstart"` (not `NA`). Any other pair stops the run and names planting, the work that adds them. Recorded in the run manifest (`regenCurves`). **Clear-cut stands keep their own curve until `biomass_ws3Harvest` takes the head-start curves**: with `"landrMixHeadstart"` the project loads them (`yieldCurves_LandR` publishes them, `Biomass_yieldTables` makes the tables) but the plan does not use them yet |
+| `.regenCurves` | `NA` | the curves of regenerating stands: `NA` (clear-cut stands keep their own curve, as before), `"landrMixFromBareGround"` or `"landrMixHeadstart"` (curves where serotinous and resprouting species grow alone for the first years). Supported pairs: `"landrSingleSpecies"`, `"femic"` and `"rsyc"` with `NA`; `"landrMixFromBareGround"` with `NA` or `"landrMixHeadstart"`; `"landrFromCohorts"` with `"landrMixFromBareGround"` or `"landrMixHeadstart"` (not `NA`). Any other pair stops the run and names planting, the work that adds them. Recorded in the run manifest (`regenCurves`). What the plan does with them depends on `.existingCurves`: with `"landrFromCohorts"`, `yieldCurves_LandR` publishes a `regenCurveMap` and `biomass_ws3Harvest` sends each clear-cut stand to its regeneration curve (bare-ground or head-start); with `"landrMixFromBareGround"` the module publishes the head-start curves but **no `regenCurveMap`** (it makes one for the from-cohorts curves only), so clear-cut stands keep their own curve and the plan is the one `.regenCurves = NA` gives |
 | `.yieldSource` | not set | the old name of `.existingCurves`, still accepted: `"landr"` is `"landrSingleSpecies"`, `"femic"` and `"rsyc"` as themselves; setting both `.yieldSource` and `.existingCurves` stops the run. The manifest's `yieldSource` keeps its old values (`"landr"`, `"femic"`, `"rsyc"`; `NA` for the simple planner and for the bare-ground curves), so scripts that read old runs read new ones |
-| `.volumeRule` | `"leadFixed"` | `"landrMixFromBareGround"` only (`yieldCurves_LandR`'s `volumeRule`): how a mixed stand's biomass becomes volume: `"leadFixed"` (the whole stand's biomass converted with the Boudewyn keys of one leading species per curve), `"leadEachAge"` or `"perSpecies"`; another value than `"leadFixed"` with other curves stops the run. Recorded in the run manifest (`volumeRule`, `NA` for other curves) |
+| `.volumeRule` | `"leadFixed"` | `"landrMixFromBareGround"` and `"landrFromCohorts"` only (`yieldCurves_LandR`'s `volumeRule`): how a mixed stand's biomass becomes volume: `"leadFixed"` (the whole stand's biomass converted with the Boudewyn keys of one leading species per curve), `"leadEachAge"` or `"perSpecies"`; another value than `"leadFixed"` with other curves stops the run. Recorded in the run manifest (`volumeRule`, `NA` for other curves) |
+| `.nCurveGroups` | `1000L` | `"landrFromCohorts"` only (`yieldCurves_LandR`'s `nCurveGroups`): the most curves the grown pixel groups are grouped into (the ws3 model also holds the regenerated-stand curves); one positive whole number, and another value than 1000 with other curves stops the run. Recorded in the run manifest (`nCurveGroups`, `NA` for other curves) |
 | `.volumeConversion` | `"boudewynSplit"` | biomass-to-merchantable-volume conversion of LandR's yield curves (`biomass_yieldTablesWS3`'s and `yieldCurves_LandR`'s `volumeConversion`): a method of the `biomassVolumeConversion` package (`biomassVolumeConversion::merchVolumeMethods()`). `"boudewynSplit"` (the module's default since 0.4.0): stemwood share keyed by biomass (NFI Tables 6_tb and 7_tb), merchantable share, inverse of Boudewyn's eq. 1; `"boudewynInverse"`: the exact inverse of Boudewyn et al. (2007), the conversion of module versions 0.2 to 0.3 and of the earlier ws3 runs here, which it reproduces to within rounding (TSA 40, 2025–2035, seed 1: one cached curve value differs by 7.9e-7 relative, at a curve jump; planned and applied outputs identical); `"boudewynHybrid"`: Table 6_tb stemwood, inverse of eq. 2–3 and 1; `merchVolumeMethods()` lists them all. The module checks the name at init. Besides the NFI tables (nfi.nfis.org), the default `"boudewynSplit"` reads `merchantabilityParams.csv` (its merchantable share), a public Google Drive file (drive.google.com, no sign-in) that `prepInputs()` downloads on first use, so that host must be reachable. `.planner = "ws3"` with `.existingCurves = "landrSingleSpecies"` or `"landrMixFromBareGround"` only (another value with another planner or curve source stops the run); recorded in the run manifest (`volumeConversion`, `NA` without LandR's curves); set near the top of `global.R`, as `.existingCurves` is |
 | `.volumeConversionCompare` | `character(0)` | further conversion methods for comparison (`biomass_yieldTablesWS3`'s `volumeConversionCompare`), e.g. `c("boudewynInverse", "boudewynHybrid")`: the module converts every curve with each of them too, into its output `yieldCurvesCompare`; the plan uses `.volumeConversion`'s curves only. With any, the run saves `yieldCurvesCompare_year<YYYY>.rds` and `yieldCurves_year<YYYY>.rds` (the plan's curves; `conversion` names the method) in its output folder at each ws3 plan (2025, 2035, ...). Empty: no comparison, and neither file is saved. As `.volumeConversion`: LandR's curves only; recorded in the run manifest (`volumeConversionCompare`, the names joined by ", ", `""` for none) |
 | `.harvestAreaTarget` | `NA` | harvested area per year in true ha, for either planner (see [A common harvested area](#a-common-harvested-area)); `NA` keeps each planner's own harvest level |
@@ -99,7 +100,7 @@ Each run writes to its own folder,
 `outputs/<unit>/<harvestType>_R<rotationAge>/<prescription>/rep<rep>/` (`natural` when
 `.prescription` is `NA`); the yearly planned, applied and mass-balance tables are in its
 `disturbanceTable/` folder. Settings not in the folder name (`.endYear`, `.bcLevel`, `.thlbAge`,
-`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.existingCurves`, `.regenCurves`, `.yieldSource`, `.volumeConversion`, `.volumeConversionCompare`, `.volumeRule`, `.harvestAreaTarget`, `.fire`, `.seed`) do not change it, so runs that differ
+`.thlbMethod`, `.standInventory`, `.includeDeferrals`, `.planner`, `.existingCurves`, `.regenCurves`, `.yieldSource`, `.volumeConversion`, `.volumeConversionCompare`, `.volumeRule`, `.nCurveGroups`, `.harvestAreaTarget`, `.fire`, `.seed`) do not change it, so runs that differ
 only in those need different `.rep` values or a different `outputRoot`.
 
 `harvestConstraints_BC` also writes, in the run's output folder, `harvestConstraintZones.tif` (one
@@ -210,24 +211,40 @@ competition. Settings:
 
 - `.regenCurves <- "landrMixHeadstart"` also publishes head-start curves (set suffix `.hs`) for regenerating
   stands, from `Biomass_yieldTables`' head-start tables (its `headstartYears`, 5 by default, which
-  `global.R` leaves at the default). **Clear-cut stands keep their own curve until `biomass_ws3Harvest`
-  takes them** (its `regenCurveMap` input is not on the pinned commit yet): for now the setting is accepted and
-  `yieldCurves_LandR` publishes the curves, and the plan is the one `.regenCurves = NA` gives.
+  `global.R` leaves at the default). With `.existingCurves = "landrMixFromBareGround"` **clear-cut stands keep
+  their own curve**: `yieldCurves_LandR` 0.2.0 publishes the head-start curves but no `regenCurveMap` (it makes that
+  map for `"landrFromCohorts"` only), so `biomass_ws3Harvest` has nothing to send them to and the plan is the one
+  `.regenCurves = NA` gives. Regenerated stands reach their regeneration curve with `"landrFromCohorts"` (below).
 - `Biomass_yieldTables` runs its tables to 300 years (`maxAge = 300`) when a `"landrMix*"` value is in use,
   and to `.thlbAge` (160) otherwise, as before. `harvestConstraints_BC` reads the tables only up to
   `.thlbAge`, so the THLB and the green-up rules are the same with either.
-- `"landrFromCohorts"` is not built yet: `curveSettings()` resolves it, and `global.R` stops with a "not built
-  yet" message.
 - `yieldCurves_LandR`'s init is not cached (`.useCache = FALSE`: it returns functions, as `yieldCurves_FEMIC`'s
   does) and runs after `Biomass_yieldTables` and `harvestConstraints_BC` and before `standInventory_LandR`,
   whose stand classes it supplies.
 
+#### LandR curves from the stands' cohorts
+
+With `.existingCurves <- "landrFromCohorts"` (ws3 planner only, and `.regenCurves` must be `"landrMixFromBareGround"`
+or `"landrMixHeadstart"`, not `NA`), `yieldCurves_LandR` grows every pixel group on from its own cohorts at each ws3
+plan (a `fromCohorts` event at priority 1, so before `standInventory_LandR`'s build, 2, and `biomass_ws3Harvest`'s
+plan, 2.25: `global.R`'s `planPriority = 2.25` satisfies the module's init check, as do the shared
+`ws3PeriodLength` of 10 and its default `ageClassWidth` of 10). Biomass_core runs as a sub-simulation for the
+module's `horizon` (ws3's horizon x period, by default), using the Biomass_core pin of `global.R`
+(`biomassCoreModule`). The grown groups are grouped into at most `.nCurveGroups` curves (default 1000).
+`yieldCurves_LandR` then publishes the curves, the stand classifier and a `regenCurveMap`
+(each from-cohorts curve to the bare-ground curve, or head-start curve with `"landrMixHeadstart"`, of its
+ecoregion and species set), which `biomass_ws3Harvest` (`curveSource = "yieldCurves"`) reads: a clear-cut stand
+regenerates on its map curve. `Biomass_yieldTables` runs to 300 years, as for the bare-ground curves. It costs one
+Biomass_core run per plan (module estimate for TSA 40: about 12 minutes).
+
 **Behaviour changes.** At the defaults (no new setting) the plan is byte-identical: `.existingCurves` is
 `"landrSingleSpecies"` and `.regenCurves` is `NA`, which load the same modules with the same parameters.
-`.yieldSource` is still accepted. The one difference at the defaults is the `harvestConstraints_BC` pin
-(`69b557b`, from `76fe3b5`), which reads the tables only up to `.thlbAge`; the module's own test shows it
-gives the same THLB and green-up as the old pin while the tables end at `.thlbAge`. The run manifest gains
-`existingCurves`, `regenCurves` and `volumeRule`. A test (`tests/testthat/test-curveSettings.R`) compares the
+`.yieldSource` is still accepted. Two pins differ at the defaults: `harvestConstraints_BC` (`69b557b`, from
+`76fe3b5`), which reads the tables only up to `.thlbAge` (the module's own test shows it gives the same THLB and
+green-up as the old pin while the tables end at `.thlbAge`), and `biomass_ws3Harvest` (`61c5f0e`, from `c965f76`,
+version 0.4.0), whose new input `regenCurveMap` is NULL unless `yieldCurves_LandR` makes one (its seeded-plan tests
+give byte-identical plans without it). `yieldCurves_LandR` moves to 0.2.0 (`f3a3f72`) for the bare-ground curves
+too. The run manifest gains `existingCurves`, `regenCurves`, `volumeRule` and `nCurveGroups`. A test (`tests/testthat/test-curveSettings.R`) compares the
 module lists, init orders and parameters at the defaults with a snapshot of the previous head.
 
 #### FEMIC yield curves

@@ -8,7 +8,8 @@
 ##                            "landr" gave)
 ##   "landrMixFromBareGround" yieldCurves_LandR: Biomass_yieldTables' tables, every species set grown
 ##                            together from bare ground
-##   "landrFromCohorts"       yieldCurves_LandR, curves grown from the stands' own cohorts (not built yet)
+##   "landrFromCohorts"       yieldCurves_LandR, curves grown on from the stands' own cohorts at each ws3
+##                            plan (Biomass_core run on every pixel group; `.nCurveGroups` curves at most)
 ##   "femic"                  yieldCurves_FEMIC (what `.yieldSource` "femic" gave)
 ##   "rsyc"                   yieldCurves_RSYC (what `.yieldSource` "rsyc" gave)
 ## `.regenCurves`: how the curves of regenerating (clear-cut) stands are made.
@@ -76,13 +77,14 @@ curveSettings <- function(yieldSource = NULL, existingCurves = NULL, regenCurves
   list(existing = existing, regen = regen)
 }
 
-## The curve module of `.existingCurves`, pinned by commit. "landrFromCohorts" is not built yet and stops.
+## The curve module of `.existingCurves`, pinned by commit. yieldCurves_LandR (0.2.0) makes both the
+## bare-ground and the from-cohorts curves, so one pin serves both.
+yieldCurvesLandrPin <- "AllenLarocque/yieldCurves_LandR@f3a3f72ecc84bd6d01171accbae954f483957142"
 existingCurvesModule <- function(existing) {
   switch(checkExistingCurvesValue(existing),
          landrSingleSpecies = "AllenLarocque/biomass_yieldTablesWS3@4fc32e6f9f2088f6bbe67400093542af0d4b3e2c",
-         landrMixFromBareGround = "AllenLarocque/yieldCurves_LandR@b6eebaffe5d359de1fb505666c84643304e2ad08",
-         landrFromCohorts = stop('.existingCurves "landrFromCohorts" is not built yet (yieldCurves_LandR ',
-                                 "stops on it at init); use \"landrMixFromBareGround\"", call. = FALSE),
+         landrMixFromBareGround = yieldCurvesLandrPin,
+         landrFromCohorts = yieldCurvesLandrPin,
          femic = "AllenLarocque/yieldCurves_FEMIC@3f14f6f3eb45812555fce3d1d42f3f741cda91ce",
          rsyc = "AllenLarocque/yieldCurves_RSYC@3ba17d3e2a152938fc572d89cbd5760605a70e41")
 }
@@ -99,4 +101,29 @@ usesLandrMix <- function(existing, regen) {
 ## the THLB age, so a longer table leaves them unchanged
 yieldTablesMaxAge <- function(existing, regen, thlbAge) {
   if (usesLandrMix(existing, regen)) max(300L, as.integer(thlbAge)) else thlbAge
+}
+
+## `.nCurveGroups`: the most curves yieldCurves_LandR groups the grown pixel groups into with
+## `.existingCurves` "landrFromCohorts" (its parameter nCurveGroups); the ws3 model also holds the
+## regenerated-stand curves, so it is the size of the plan's model
+nCurveGroupsDefault <- 1000L
+
+## Stops unless `nCurveGroups` is one positive whole number. With `planner` and `existing` given, also
+## stops on a non-default value when the curves are not "landrFromCohorts" (the run would be labelled
+## with a setting it did not use).
+checkNCurveGroups <- function(nCurveGroups, planner = NULL, existing = NULL) {
+  if (length(nCurveGroups) != 1L || !is.numeric(nCurveGroups) || is.na(nCurveGroups) ||
+      nCurveGroups < 1 || nCurveGroups != round(nCurveGroups))
+    stop(".nCurveGroups must be a single positive whole number, got ", deparse(nCurveGroups), call. = FALSE)
+  if (!is.null(planner) && !is.null(existing) && !identical(as.integer(nCurveGroups), nCurveGroupsDefault) &&
+      !(identical(planner, "ws3") && identical(existing, "landrFromCohorts")))
+    stop(".nCurveGroups ", nCurveGroups, " applies to .existingCurves \"landrFromCohorts\" (with .planner ",
+         '"ws3") only, got .planner ', deparse(planner), ", .existingCurves ", deparse(existing), call. = FALSE)
+  invisible(TRUE)
+}
+
+## The manifest's nCurveGroups: the setting with the from-cohorts curves, NA otherwise
+manifestNCurveGroups <- function(nCurveGroups, planner, existing) {
+  if (identical(planner, "ws3") && identical(existing, "landrFromCohorts")) as.integer(nCurveGroups)
+  else NA_integer_
 }

@@ -106,7 +106,7 @@ globalSetupOptions <- function() {
 globalParams <- function(fire, planner, yieldSource = NULL, unit = "TSA40",
                          volumeConversion = "boudewynSplit", volumeConversionCompare = character(0),
                          fireApply = TRUE, existingCurves = NULL, regenCurves = NULL,
-                         volumeRule = "leadFixed") {
+                         volumeRule = "leadFixed", nCurveGroups = 1000L) {
   root <- testthat::test_path("..", "..")
   env <- new.env(parent = globalenv())
   sys.source(file.path(root, "R", "curveSettings.R"), envir = env)
@@ -114,7 +114,7 @@ globalParams <- function(fire, planner, yieldSource = NULL, unit = "TSA40",
   sys.source(file.path(root, "R", "fire.R"), envir = env)
   list2env(list(.fire = fire, .planner = planner, .yieldSource = yieldSource, .unit = unit,
                 .curves = env$curveSettings(yieldSource, existingCurves, regenCurves),
-                .volumeRule = volumeRule,
+                .volumeRule = volumeRule, .nCurveGroups = nCurveGroups,
                 .harvestType = "clearcut", .rotationAge = 100, .bcLevel = "ZONE", .thlbAge = 160L,
                 .thlbMethod = "matchArea", .standInventory = TRUE, .includeDeferrals = FALSE,
                 .prescription = NA_character_, .harvestAreaTarget = NA_real_, .seed = 1L,
